@@ -1,0 +1,98 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  username     String?  @unique
+  email        String   @unique
+  phone        String?
+  passwordHash String
+  role         String   @default("OWNER") // "ADMIN" | "OWNER"
+  cards        Card[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Card {
+  id             String    @id @default(cuid())
+  slug           String    @unique
+  activationCode String
+  label          String?
+  status         String    @default("UNACTIVATED") // "UNACTIVATED" | "ACTIVE" | "DISABLED"
+  activatedAt    DateTime?
+
+  ownerId String?
+  owner   User?   @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+
+  // Business Profile & Branding
+  businessName String @default("")
+  tagline      String @default("")
+  description  String @default("")
+  logoUrl      String @default("")
+  accentColor  String @default("#2563eb")
+  theme        String @default("clean") // "clean" | "dark" | "warm"
+
+  // Google Review
+  showGoogleReview Boolean @default(true)
+  googleReviewUrl  String  @default("")
+  googleReviewText String  @default("Beri Ulasan Bintang 5 di Google")
+
+  // Wi-Fi
+  showWifi     Boolean @default(false)
+  wifiSsid     String  @default("")
+  wifiPassword String  @default("")
+  wifiSecurity String  @default("WPA") // "WPA" | "WEP" | "nopass"
+
+  // Contact & Location
+  showContact     Boolean @default(true)
+  whatsappNumber  String  @default("")
+  whatsappMessage String  @default("Halo, saya ingin bertanya tentang layanan/produk Anda.")
+  address         String  @default("")
+  mapsUrl         String  @default("")
+
+  // Section Toggles
+  showSocials  Boolean @default(true)
+  showCatalog  Boolean @default(true)
+  catalogTitle String  @default("Katalog Produk & Menu")
+
+  // Simple Stats
+  viewsCount   Int @default(0)
+  reviewClicks Int @default(0)
+
+  socials  SocialLink[]
+  products ProductItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model SocialLink {
+  id        String @id @default(cuid())
+  cardId    String
+  card      Card   @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  platform  String
+  label     String
+  url       String
+  sortOrder Int    @default(0)
+}
+
+model ProductItem {
+  id          String  @id @default(cuid())
+  cardId      String
+  card        Card    @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  name        String
+  category    String  @default("Umum")
+  price       Int     @default(0)
+  description String  @default("")
+  imageUrl    String  @default("")
+  isAvailable Boolean @default(true)
+  isFeatured  Boolean @default(false)
+  sortOrder   Int     @default(0)
+}

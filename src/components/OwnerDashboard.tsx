@@ -1,0 +1,1172 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import {
+  Store,
+  Star,
+  Wifi,
+  Share2,
+  ShoppingBag,
+  Save,
+  ExternalLink,
+  QrCode,
+  LogOut,
+  Plus,
+  Trash2,
+  Upload,
+  CheckCircle2,
+  Loader2,
+  Eye,
+  KeyRound,
+  Shield,
+  User,
+} from "lucide-react";
+import QrModal from "./QrModal";
+import SocialIcon from "./SocialIcon";
+import {
+  SOCIAL_PLATFORMS,
+  getPlatformConfig,
+  extractSocialHandle,
+  buildSocialUrl,
+  buildDefaultSocialLabel,
+} from "@/lib/socials";
+
+export interface SocialItem {
+  platform: string;
+  label: string;
+  url: string;
+}
+
+export interface ProductItemData {
+  name: string;
+  category: string;
+  price: number;
+  description: string;
+  imageUrl: string;
+  isAvailable: boolean;
+  isFeatured: boolean;
+}
+
+export interface OwnerCardData {
+  id: string;
+  slug: string;
+  status: string;
+  businessName: string;
+  tagline: string;
+  description: string;
+  logoUrl: string;
+  accentColor: string;
+  theme: "clean" | "dark" | "warm";
+  showGoogleReview: boolean;
+  googleReviewUrl: string;
+  googleReviewText: string;
+  showWifi: boolean;
+  wifiSsid: string;
+  wifiPassword: string;
+  wifiSecurity: "WPA" | "WEP" | "nopass";
+  showContact: boolean;
+  whatsappNumber: string;
+  whatsappMessage: string;
+  address: string;
+  mapsUrl: string;
+  showSocials: boolean;
+  showCatalog: boolean;
+  catalogTitle: string;
+  viewsCount: number;
+  reviewClicks: number;
+  socials: SocialItem[];
+  products: ProductItemData[];
+}
+
+const ACCENT_PRESETS = [
+  "#2563eb",
+  "#0f172a",
+  "#b45309",
+  "#059669",
+  "#dc2626",
+  "#7c3aed",
+  "#db2777",
+];
+
+type TabKey = "profile" | "review" | "wifi" | "socials" | "catalog";
+
+export default function OwnerDashboard({
+  initialCards,
+  userName,
+  userRole,
+  justActivatedSlug,
+}: {
+  initialCards: OwnerCardData[];
+  userName: string;
+  userRole: string;
+  justActivatedSlug?: string;
+}) {
+  const router = useRouter();
+  const [cards, setCards] = useState<OwnerCardData[]>(initialCards);
+  const defaultIdx = justActivatedSlug
+    ? Math.max(0, initialCards.findIndex((c) => c.slug === justActivatedSlug))
+    : 0;
+  const [selectedIdx, setSelectedIdx] = useState(defaultIdx);
+  const [activeTab, setActiveTab] = useState<TabKey>("profile");
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [toast, setToast] = useState<string>(
+    justActivatedSlug ? "Kartu berhasil diaktifkan! Silakan lengkapi data usaha Anda." : ""
+  );
+  const [error, setError] = useState("");
+  const [showQr, setShowQr] = useState(false);
+
+  const current = cards[selectedIdx];
+  const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+
+  function updateCurrent(patch: Partial<OwnerCardData>) {
+    setCards((prev) =>
+      prev.map((card, idx) => (idx === selectedIdx ? { ...card, ...patch } : card))
+    );
+  }
+
+  async function uploadImage(file: File): Promise<string | null> {
+    setUploading(true);
+    setError("");
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/upload", { method: "POST", body: formData });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Gagal unggah gambar");
+        return null;
+      }
+      return data.url;
+    } catch {
+      setError("Gagal mengunggah gambar");
+      return null;
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleSave() {
+    if (!current) return;
+    setSaving(true);
+    setError("");
+    setToast("");
+
+    try {
+      const res = await fetch(`/api/owner/cards/${current.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          businessName: current.businessName,
+          tagline: current.tagline,
+          description: current.description,
+          logoUrl: current.logoUrl,
+          accentColor: current.accentColor,
+          theme: current.theme,
+          showGoogleReview: current.showGoogleReview,
+          googleReviewUrl: current.googleReviewUrl,
+          googleReviewText: current.googleReviewText,
+          showWifi: current.showWifi,
+          wifiSsid: current.wifiSsid,
+          wifiPassword: current.wifiPassword,
+          wifiSecurity: current.wifiSecurity,
+          showContact: current.showContact,
+          whatsappNumber: current.whatsappNumber,
+          whatsappMessage: current.whatsappMessage,
+          address: current.address,
+          mapsUrl: current.mapsUrl,
+          showSocials: current.showSocials,
+          showCatalog: current.showCatalog,
+          catalogTitle: current.catalogTitle,
+          socials: current.socials
+            .map((s) => {
+              const url = buildSocialUrl(s.platform, s.url);
+              const label = s.label.trim() || buildDefaultSocialLabel(s.platform, s.url);
+              return { platform: s.platform, label, url };
+            })
+            .filter((s) => s.url.trim()),
+          products: current.products.filter((p) => p.name.trim()),
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Gagal menyimpan");
+        setSaving(false);
+        return;
+      }
+
+      setCards((prev) =>
+        prev.map((c, idx) =>
+          idx === selectedIdx
+            ? {
+                ...c,
+                ...data.card,
+              }
+            : c
+        )
+      );
+      setToast("Perubahan berhasil disimpan! Kartu publik langsung terupdate.");
+      setTimeout(() => setToast(""), 4000);
+    } catch {
+      setError("Gagal terhubung ke server");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleLogout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.push("/login");
+    router.refresh();
+  }
+
+  if (!current) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 text-center">
+        <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+          <KeyRound className="mx-auto h-12 w-12 text-blue-600" />
+          <h1 className="mt-4 text-xl font-bold text-slate-900">Belum Ada Kartu Aktif</h1>
+          <p className="mt-2 text-sm text-slate-600">
+            Halo {userName}, akun Anda belum terhubung dengan kartu pintar mana pun. Aktivasi kartu
+            pertama Anda sekarang!
+          </p>
+          <div className="mt-6 flex flex-col gap-2">
+            <Link
+              href="/activate"
+              className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+            >
+              Aktivasi Kartu Baru
+            </Link>
+            <Link
+              href="/profile"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <User className="h-4 w-4" /> Pengaturan Profil
+            </Link>
+            {userRole === "ADMIN" && (
+              <Link
+                href="/admin"
+                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Kembali ke Panel Super Admin
+              </Link>
+            )}
+            <button
+              onClick={handleLogout}
+              className="rounded-xl px-4 py-2 text-sm text-slate-500 hover:bg-slate-100"
+            >
+              Keluar
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const tabs: { key: TabKey; label: string; icon: React.ReactNode }[] = [
+    { key: "profile", label: "Profil", icon: <Store className="h-4 w-4" /> },
+    { key: "review", label: "Google Review", icon: <Star className="h-4 w-4" /> },
+    { key: "wifi", label: "Wi-Fi", icon: <Wifi className="h-4 w-4" /> },
+    { key: "socials", label: "Sosmed & Kontak", icon: <Share2 className="h-4 w-4" /> },
+    { key: "catalog", label: "Katalog", icon: <ShoppingBag className="h-4 w-4" /> },
+  ];
+
+  return (
+    <div className="min-h-screen bg-slate-50 pb-24">
+      {/* Header */}
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-3">
+            <Link href="/" className="shrink-0">
+              <img
+                src="/logo-taptic.png"
+                alt="TapTic Card"
+                className="h-9 w-auto object-contain sm:h-10"
+              />
+            </Link>
+            <div className="border-l border-slate-200 pl-3">
+              <h1 className="text-sm font-bold text-slate-900 sm:text-base">
+                Dashboard Owner
+              </h1>
+              <p className="text-xs text-slate-500">Halo, {userName}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            {userRole === "ADMIN" && (
+              <Link
+                href="/admin"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <Shield className="h-3.5 w-3.5" /> Admin
+              </Link>
+            )}
+            <Link
+              href="/profile"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <User className="h-3.5 w-3.5" /> Profil
+            </Link>
+            <Link
+              href="/activate"
+              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+            >
+              <Plus className="h-3.5 w-3.5" /> Aktivasi Kartu
+            </Link>
+            <button
+              onClick={handleLogout}
+              title="Keluar"
+              className="rounded-lg bg-slate-100 p-2 text-slate-600 hover:bg-slate-200"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-4xl space-y-5 px-4 pt-5 sm:px-6">
+        {/* Card Selector & Quick Bar */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div className="flex-1">
+              {cards.length > 1 ? (
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-500">
+                    Pilih Kartu yang Ingin Diedit:
+                  </label>
+                  <select
+                    value={selectedIdx}
+                    onChange={(e) => setSelectedIdx(Number(e.target.value))}
+                    className="w-full max-w-xs rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-900"
+                  >
+                    {cards.map((c, idx) => (
+                      <option key={c.id} value={idx}>
+                        {c.businessName || c.slug} (/c/{c.slug})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <div className="text-lg font-bold text-slate-900">
+                    {current.businessName || "Kartu Bisnis Anda"}
+                  </div>
+                  <div className="font-mono text-xs text-slate-500">/c/{current.slug}</div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-3 rounded-xl bg-slate-50 px-3.5 py-2 text-xs">
+                <div>
+                  <span className="text-slate-500">Total Tap:</span>{" "}
+                  <strong className="text-slate-900">{current.viewsCount}</strong>
+                </div>
+                <span className="text-slate-300">|</span>
+                <div>
+                  <span className="text-slate-500">Klik Review:</span>{" "}
+                  <strong className="text-amber-600">{current.reviewClicks}</strong>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowQr(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <QrCode className="h-4 w-4" /> QR
+              </button>
+
+              <Link
+                href={`/c/${current.slug}`}
+                target="_blank"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+              >
+                <Eye className="h-4 w-4" /> Lihat Kartu
+                <ExternalLink className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          </div>
+        </div>
+
+        {/* Alerts */}
+        {toast && (
+          <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            {toast}
+          </div>
+        )}
+        {error && (
+          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {error}
+          </div>
+        )}
+
+        {/* Navigation Tabs */}
+        <div className="flex gap-1.5 overflow-x-auto pb-1">
+          {tabs.map((tab) => {
+            const active = activeTab === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setActiveTab(tab.key)}
+                className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
+                  active
+                    ? "bg-blue-600 text-white shadow-xs"
+                    : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                {tab.icon}
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Tab Content Panel */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+          {/* TAB 1: PROFIL & TAMPILAN */}
+          {activeTab === "profile" && (
+            <div className="space-y-5">
+              <div>
+                <h2 className="text-base font-bold text-slate-900">Profil & Tampilan Kartu</h2>
+                <p className="text-xs text-slate-500">
+                  Informasi utama yang pertama kali dilihat pelanggan saat tap kartu Anda.
+                </p>
+              </div>
+
+              {/* Logo Upload */}
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
+                  {current.logoUrl ? (
+                    <img
+                      src={current.logoUrl}
+                      alt="Logo"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <Store className="h-8 w-8 text-slate-300" />
+                  )}
+                </div>
+                <div className="space-y-2">
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                    {uploading ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Upload className="h-4 w-4" />
+                    )}
+                    Unggah Logo Usaha (Maks. 3MB)
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const url = await uploadImage(file);
+                        if (url) updateCurrent({ logoUrl: url });
+                      }}
+                    />
+                  </label>
+                  {current.logoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => updateCurrent({ logoUrl: "" })}
+                      className="ml-2 text-xs text-red-600 hover:underline"
+                    >
+                      Hapus Logo
+                    </button>
+                  )}
+                  <p className="text-xs text-slate-400">Format JPG, PNG, atau WebP.</p>
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Nama Usaha / Toko / Kafe *
+                  </label>
+                  <input
+                    type="text"
+                    value={current.businessName}
+                    onChange={(e) => updateCurrent({ businessName: e.target.value })}
+                    placeholder="Contoh: Kopi Senja Nusantara"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Tagline Singkat
+                  </label>
+                  <input
+                    type="text"
+                    value={current.tagline}
+                    onChange={(e) => updateCurrent({ tagline: e.target.value })}
+                    placeholder="Contoh: Specialty Coffee & Pastry"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Deskripsi Singkat
+                </label>
+                <textarea
+                  rows={3}
+                  value={current.description}
+                  onChange={(e) => updateCurrent({ description: e.target.value })}
+                  placeholder="Ceritakan singkat tentang usaha atau jam buka Anda..."
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+                />
+              </div>
+
+              {/* Theme & Accent */}
+              <div className="grid gap-5 border-t border-slate-100 pt-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-2 block text-xs font-semibold text-slate-700">
+                    Pilih Tema Latar
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { id: "clean", name: "Clean", bg: "bg-white border-slate-300 text-slate-800" },
+                      { id: "warm", name: "Warm", bg: "bg-amber-50 border-amber-300 text-amber-900" },
+                      { id: "dark", name: "Dark", bg: "bg-slate-900 border-slate-700 text-white" },
+                    ].map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => updateCurrent({ theme: t.id as "clean" | "dark" | "warm" })}
+                        className={`rounded-xl border-2 px-3 py-2.5 text-xs font-bold transition ${
+                          t.bg
+                        } ${current.theme === t.id ? "ring-2 ring-blue-500 ring-offset-1" : "opacity-75"}`}
+                      >
+                        {t.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-xs font-semibold text-slate-700">
+                    Warna Tombol Utama
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {ACCENT_PRESETS.map((color) => (
+                      <button
+                        key={color}
+                        type="button"
+                        onClick={() => updateCurrent({ accentColor: color })}
+                        style={{ backgroundColor: color }}
+                        className={`h-8 w-8 rounded-full border-2 transition ${
+                          current.accentColor === color
+                            ? "scale-110 border-slate-900"
+                            : "border-white shadow-xs"
+                        }`}
+                      />
+                    ))}
+                    <input
+                      type="color"
+                      value={current.accentColor}
+                      onChange={(e) => updateCurrent({ accentColor: e.target.value })}
+                      className="h-8 w-10 cursor-pointer rounded-lg border border-slate-300"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 2: GOOGLE REVIEW */}
+          {activeTab === "review" && (
+            <div className="space-y-5">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">Tombol Google Review</h2>
+                  <p className="text-xs text-slate-500">
+                    Arahkan pelanggan langsung ke halaman ulasan Google Maps bisnis Anda.
+                  </p>
+                </div>
+                <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={current.showGoogleReview}
+                    onChange={(e) => updateCurrent({ showGoogleReview: e.target.checked })}
+                    className="h-5 w-5 rounded border-slate-300 text-blue-600"
+                  />
+                  Tampilkan
+                </label>
+              </div>
+
+              <div className="space-y-4">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Link Google Review Bisnis Anda
+                  </label>
+                  <input
+                    type="url"
+                    value={current.googleReviewUrl}
+                    onChange={(e) => updateCurrent({ googleReviewUrl: e.target.value })}
+                    placeholder="https://g.page/r/xxxxxxxx/review"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+                  />
+                  <p className="mt-1.5 text-xs text-slate-500">
+                    Tips: Buka <strong>Google Business Profile</strong> Anda → pilih menu{" "}
+                    <strong>Minta Ulasan (Ask for reviews)</strong> → salin tautannya ke sini.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Teks pada Tombol Review
+                  </label>
+                  <input
+                    type="text"
+                    value={current.googleReviewText}
+                    onChange={(e) => updateCurrent({ googleReviewText: e.target.value })}
+                    placeholder="Beri Ulasan Bintang 5 di Google"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 3: WI-FI */}
+          {activeTab === "wifi" && (
+            <div className="space-y-5">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">Wi-Fi Toko / Kafe</h2>
+                  <p className="text-xs text-slate-500">
+                    Pelanggan bisa salin password 1 klik atau scan QR Wi-Fi langsung dari kartu.
+                  </p>
+                </div>
+                <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={current.showWifi}
+                    onChange={(e) => updateCurrent({ showWifi: e.target.checked })}
+                    className="h-5 w-5 rounded border-slate-300 text-blue-600"
+                  />
+                  Tampilkan
+                </label>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Nama Wi-Fi (SSID)
+                  </label>
+                  <input
+                    type="text"
+                    value={current.wifiSsid}
+                    onChange={(e) => updateCurrent({ wifiSsid: e.target.value })}
+                    placeholder="Contoh: KopiSenja_Guest"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Keamanan Jaringan
+                  </label>
+                  <select
+                    value={current.wifiSecurity}
+                    onChange={(e) =>
+                      updateCurrent({ wifiSecurity: e.target.value as "WPA" | "WEP" | "nopass" })
+                    }
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+                  >
+                    <option value="WPA">WPA / WPA2 / WPA3 (Umum)</option>
+                    <option value="WEP">WEP</option>
+                    <option value="nopass">Tanpa Password (Terbuka)</option>
+                  </select>
+                </div>
+              </div>
+
+              {current.wifiSecurity !== "nopass" && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Password Wi-Fi
+                  </label>
+                  <input
+                    type="text"
+                    value={current.wifiPassword}
+                    onChange={(e) => updateCurrent({ wifiPassword: e.target.value })}
+                    placeholder="Masukkan password Wi-Fi tamu"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 4: SOSMED & KONTAK */}
+          {activeTab === "socials" && (
+            <div className="space-y-6">
+              {/* Kontak & Lokasi */}
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">Kontak WhatsApp & Lokasi</h2>
+                    <p className="text-xs text-slate-500">
+                      Memudahkan pelanggan chat WA atau buka petunjuk arah Maps.
+                    </p>
+                  </div>
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={current.showContact}
+                      onChange={(e) => updateCurrent({ showContact: e.target.checked })}
+                      className="h-5 w-5 rounded border-slate-300 text-blue-600"
+                    />
+                    Tampilkan
+                  </label>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      Nomor WhatsApp (Awali 08 atau 62)
+                    </label>
+                    <input
+                      type="tel"
+                      value={current.whatsappNumber}
+                      onChange={(e) => updateCurrent({ whatsappNumber: e.target.value })}
+                      placeholder="081234567890"
+                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      Link Google Maps Lokasi
+                    </label>
+                    <input
+                      type="url"
+                      value={current.mapsUrl}
+                      onChange={(e) => updateCurrent({ mapsUrl: e.target.value })}
+                      placeholder="https://maps.app.goo.gl/..."
+                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      Pesan Otomatis WhatsApp
+                    </label>
+                    <input
+                      type="text"
+                      value={current.whatsappMessage}
+                      onChange={(e) => updateCurrent({ whatsappMessage: e.target.value })}
+                      placeholder="Halo, saya ingin bertanya..."
+                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      Alamat Singkat
+                    </label>
+                    <input
+                      type="text"
+                      value={current.address}
+                      onChange={(e) => updateCurrent({ address: e.target.value })}
+                      placeholder="Jl. Sudirman No. 12, Jakarta"
+                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Akun Sosial Media */}
+              <div className="space-y-4 border-t border-slate-200 pt-5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">Akun Sosial Media & Link</h2>
+                    <p className="text-xs text-slate-500">
+                      Pilih platform lalu cukup ketik <strong>username</strong> akun Anda — link
+                      dibuat otomatis!
+                    </p>
+                  </div>
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={current.showSocials}
+                      onChange={(e) => updateCurrent({ showSocials: e.target.checked })}
+                      className="h-5 w-5 rounded border-slate-300 text-blue-600"
+                    />
+                    Tampilkan
+                  </label>
+                </div>
+
+                <div className="space-y-3">
+                  {current.socials.map((item, idx) => {
+                    const cfg = getPlatformConfig(item.platform);
+                    const handleValue = extractSocialHandle(item.platform, item.url);
+                    const previewUrl = buildSocialUrl(item.platform, handleValue);
+
+                    return (
+                      <div
+                        key={idx}
+                        className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3"
+                      >
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                          {/* Platform icon + selector */}
+                          <div className="flex items-center gap-2 sm:w-48">
+                            <SocialIcon platform={item.platform} size="sm" />
+                            <select
+                              value={item.platform}
+                              onChange={(e) => {
+                                const nextPlatform = e.target.value;
+                                const next = [...current.socials];
+                                const cleanHandle = extractSocialHandle(nextPlatform, handleValue);
+                                next[idx] = {
+                                  platform: nextPlatform,
+                                  url: buildSocialUrl(nextPlatform, cleanHandle),
+                                  label: buildDefaultSocialLabel(nextPlatform, cleanHandle),
+                                };
+                                updateCurrent({ socials: next });
+                              }}
+                              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800"
+                            >
+                              {SOCIAL_PLATFORMS.map((p) => (
+                                <option key={p.value} value={p.value}>
+                                  {p.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          {/* Template Username / Domain Input */}
+                          <div className="flex flex-1 items-center overflow-hidden rounded-lg border border-slate-300 bg-white focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/20">
+                            {cfg.prefix && (
+                              <span className="shrink-0 select-none border-r border-slate-200 bg-slate-100 px-2.5 py-2 text-xs font-medium text-slate-500">
+                                {cfg.prefix}
+                              </span>
+                            )}
+                            <input
+                              type="text"
+                              value={handleValue}
+                              onChange={(e) => {
+                                const rawVal = e.target.value;
+                                const next = [...current.socials];
+                                next[idx] = {
+                                  ...next[idx],
+                                  url: rawVal,
+                                  label:
+                                    cfg.mode === "username"
+                                      ? buildDefaultSocialLabel(item.platform, rawVal)
+                                      : next[idx].label || cfg.name,
+                                };
+                                updateCurrent({ socials: next });
+                              }}
+                              placeholder={cfg.placeholder}
+                              className="w-full min-w-0 bg-transparent px-3 py-2 text-xs text-slate-900 outline-none"
+                            />
+                          </div>
+
+                          {/* Delete button */}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = current.socials.filter((_, i) => i !== idx);
+                              updateCurrent({ socials: next });
+                            }}
+                            title="Hapus akun ini"
+                            className="flex items-center justify-center rounded-lg border border-red-200 bg-white p-2 text-red-600 hover:bg-red-50"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+
+                        {/* Optional custom label for URL platforms or preview for username platforms */}
+                        {cfg.mode === "url" ? (
+                          <div className="flex items-center gap-2">
+                            <span className="text-[11px] font-medium text-slate-500">
+                              Nama Tombol:
+                            </span>
+                            <input
+                              type="text"
+                              value={item.label}
+                              onChange={(e) => {
+                                const next = [...current.socials];
+                                next[idx] = { ...next[idx], label: e.target.value };
+                                updateCurrent({ socials: next });
+                              }}
+                              placeholder={`Misal: Pesan via ${cfg.name}`}
+                              className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs outline-none focus:border-blue-500"
+                            />
+                          </div>
+                        ) : (
+                          previewUrl && (
+                            <p className="truncate text-[11px] text-slate-500">
+                              Link otomatis:{" "}
+                              <span className="font-mono text-blue-600">{previewUrl}</span>
+                            </p>
+                          )
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateCurrent({
+                      socials: [
+                        ...current.socials,
+                        { platform: "instagram", label: "", url: "" },
+                      ],
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  <Plus className="h-4 w-4" /> Tambah Akun Sosmed
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 5: KATALOG PRODUK / MENU */}
+          {activeTab === "catalog" && (
+            <div className="space-y-5">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">Katalog Produk & Menu</h2>
+                  <p className="text-xs text-slate-500">
+                    Tampilkan menu makanan/minuman atau produk unggulan lengkap dengan harga.
+                  </p>
+                </div>
+                <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={current.showCatalog}
+                    onChange={(e) => updateCurrent({ showCatalog: e.target.checked })}
+                    className="h-5 w-5 rounded border-slate-300 text-blue-600"
+                  />
+                  Tampilkan
+                </label>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Judul Bagian Katalog
+                </label>
+                <input
+                  type="text"
+                  value={current.catalogTitle}
+                  onChange={(e) => updateCurrent({ catalogTitle: e.target.value })}
+                  placeholder="Katalog Produk & Menu"
+                  className="w-full max-w-md rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div className="space-y-4">
+                {current.products.map((prod, idx) => (
+                  <div
+                    key={idx}
+                    className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white">
+                          {prod.imageUrl ? (
+                            <img
+                              src={prod.imageUrl}
+                              alt={prod.name}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <ShoppingBag className="h-5 w-5 text-slate-300" />
+                          )}
+                        </div>
+                        <div>
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                            <Upload className="h-3.5 w-3.5" />
+                            Foto Produk
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                const url = await uploadImage(file);
+                                if (url) {
+                                  const next = [...current.products];
+                                  next[idx] = { ...next[idx], imageUrl: url };
+                                  updateCurrent({ products: next });
+                                }
+                              }}
+                            />
+                          </label>
+                          {prod.imageUrl && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = [...current.products];
+                                next[idx] = { ...next[idx], imageUrl: "" };
+                                updateCurrent({ products: next });
+                              }}
+                              className="ml-2 text-xs text-red-600 hover:underline"
+                            >
+                              Hapus
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = current.products.filter((_, i) => i !== idx);
+                          updateCurrent({ products: next });
+                        }}
+                        className="rounded-lg p-1.5 text-red-500 hover:bg-red-50"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <input
+                        type="text"
+                        value={prod.name}
+                        onChange={(e) => {
+                          const next = [...current.products];
+                          next[idx] = { ...next[idx], name: e.target.value };
+                          updateCurrent({ products: next });
+                        }}
+                        placeholder="Nama Produk / Menu *"
+                        className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                      />
+                      <input
+                        type="text"
+                        value={prod.category}
+                        onChange={(e) => {
+                          const next = [...current.products];
+                          next[idx] = { ...next[idx], category: e.target.value };
+                          updateCurrent({ products: next });
+                        }}
+                        placeholder="Kategori (misal: Kopi)"
+                        className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        value={prod.price}
+                        onChange={(e) => {
+                          const next = [...current.products];
+                          next[idx] = { ...next[idx], price: Number(e.target.value) || 0 };
+                          updateCurrent({ products: next });
+                        }}
+                        placeholder="Harga (Rp)"
+                        className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                      />
+                    </div>
+
+                    <input
+                      type="text"
+                      value={prod.description}
+                      onChange={(e) => {
+                        const next = [...current.products];
+                        next[idx] = { ...next[idx], description: e.target.value };
+                        updateCurrent({ products: next });
+                      }}
+                      placeholder="Deskripsi singkat produk..."
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                    />
+
+                    <div className="flex flex-wrap gap-4 text-xs font-medium text-slate-700">
+                      <label className="inline-flex cursor-pointer items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={prod.isAvailable}
+                          onChange={(e) => {
+                            const next = [...current.products];
+                            next[idx] = { ...next[idx], isAvailable: e.target.checked };
+                            updateCurrent({ products: next });
+                          }}
+                          className="h-4 w-4 rounded border-slate-300 text-blue-600"
+                        />
+                        Tersedia (Stok Ada)
+                      </label>
+                      <label className="inline-flex cursor-pointer items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={prod.isFeatured}
+                          onChange={(e) => {
+                            const next = [...current.products];
+                            next[idx] = { ...next[idx], isFeatured: e.target.checked };
+                            updateCurrent({ products: next });
+                          }}
+                          className="h-4 w-4 rounded border-slate-300 text-amber-500"
+                        />
+                        Menu Favorit / Best Seller
+                      </label>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  updateCurrent({
+                    products: [
+                      ...current.products,
+                      {
+                        name: "",
+                        category: "Umum",
+                        price: 0,
+                        description: "",
+                        imageUrl: "",
+                        isAvailable: true,
+                        isFeatured: false,
+                      },
+                    ],
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-slate-300 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <Plus className="h-4 w-4" /> Tambah Produk / Menu
+              </button>
+            </div>
+          )}
+        </div>
+      </main>
+
+      {/* Sticky Save Footer */}
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 p-3 backdrop-blur">
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-1 sm:px-3">
+          <p className="hidden text-xs text-slate-500 sm:block">
+            Setiap perubahan langsung tampil di halaman kartu publik Anda.
+          </p>
+          <button
+            type="button"
+            disabled={saving || uploading}
+            onClick={handleSave}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-bold text-white shadow-sm hover:bg-blue-700 disabled:opacity-60 sm:w-auto"
+          >
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            {saving ? "Menyimpan..." : "Simpan Perubahan"}
+          </button>
+        </div>
+      </div>
+
+      {showQr && (
+        <QrModal
+          title={current.businessName || `Kartu /c/${current.slug}`}
+          subtitle="Cetak atau tampilkan QR ini di meja kasir"
+          value={`${origin}/c/${current.slug}`}
+          onClose={() => setShowQr(false)}
+        />
+      )}
+    </div>
+  );
+}
