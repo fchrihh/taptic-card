@@ -22,9 +22,28 @@ import {
   KeyRound,
   Shield,
   User,
+  Crown,
+  Lock,
+  Sparkles,
+  Clock,
+  Wallet,
+  Link2,
+  Globe,
+  ClipboardList,
+  Utensils,
+  ShoppingCart,
 } from "lucide-react";
+import jsQR from "jsqr";
 import QrModal from "./QrModal";
 import SocialIcon from "./SocialIcon";
+import OwnerOrdersTab from "./OwnerOrdersTab";
+import { isValidQrisPayload } from "@/lib/qris";
+import {
+  buildUpgradeWhatsAppUrl,
+  getPlanRemainingDays,
+  isCardPro,
+  PLAN_LIMITS,
+} from "@/lib/plans";
 import {
   SOCIAL_PLATFORMS,
   getPlatformConfig,
@@ -52,7 +71,15 @@ export interface ProductItemData {
 export interface OwnerCardData {
   id: string;
   slug: string;
+  customSlug: string;
+  subdomain: string;
+  seoTitle: string;
+  seoDescription: string;
+  seoKeywords: string;
   status: string;
+  plan: string;
+  planExpiresAt: string | null;
+  hideBranding: boolean;
   businessName: string;
   tagline: string;
   description: string;
@@ -60,8 +87,27 @@ export interface OwnerCardData {
   accentColor: string;
   theme: "clean" | "dark" | "warm";
   showGoogleReview: boolean;
+  directReviewMode: boolean;
   googleReviewUrl: string;
   googleReviewText: string;
+  showPromo: boolean;
+  promoTitle: string;
+  promoText: string;
+  promoCode: string;
+  showHours: boolean;
+  openTime: string;
+  closeTime: string;
+  openDays: string;
+  showPayment: boolean;
+  qrisImageUrl: string;
+  qrisPayload: string;
+  bankName: string;
+  bankAccountNumber: string;
+  bankAccountHolder: string;
+  enableOrdering: boolean;
+  enableTableNumber: boolean;
+  enableUniqueCode: boolean;
+  tableCount: number;
   showWifi: boolean;
   wifiSsid: string;
   wifiPassword: string;
@@ -76,6 +122,9 @@ export interface OwnerCardData {
   catalogTitle: string;
   viewsCount: number;
   reviewClicks: number;
+  whatsappClicks: number;
+  socialClicks: number;
+  mapsClicks: number;
   socials: SocialItem[];
   products: ProductItemData[];
 }
@@ -90,7 +139,17 @@ const ACCENT_PRESETS = [
   "#db2777",
 ];
 
-type TabKey = "profile" | "review" | "wifi" | "socials" | "catalog";
+const DAY_OPTIONS = [
+  { key: "1", label: "Sen" },
+  { key: "2", label: "Sel" },
+  { key: "3", label: "Rab" },
+  { key: "4", label: "Kam" },
+  { key: "5", label: "Jum" },
+  { key: "6", label: "Sab" },
+  { key: "0", label: "Min" },
+];
+
+type TabKey = "profile" | "review" | "promo" | "wifi" | "socials" | "catalog" | "orders";
 
 export default function OwnerDashboard({
   initialCards,
@@ -117,9 +176,45 @@ export default function OwnerDashboard({
   );
   const [error, setError] = useState("");
   const [showQr, setShowQr] = useState(false);
+  const [tableQrNumber, setTableQrNumber] = useState<number | null>(null);
+  const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
+  const [qrisDecodeMsg, setQrisDecodeMsg] = useState("");
 
   const current = cards[selectedIdx];
   const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+  const rootDomain =
+    process.env.NEXT_PUBLIC_ROOT_DOMAIN ||
+    (typeof window !== "undefined" ? window.location.hostname.replace(/^www\./, "") : "taptic.my.id");
+
+  async function decodeQrisFromFile(file: File): Promise<string | null> {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          const maxDim = 1200;
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return resolve(null);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const code = jsQR(imageData.data, imageData.width, imageData.height);
+          if (code?.data && isValidQrisPayload(code.data)) {
+            resolve(code.data.trim());
+          } else {
+            resolve(null);
+          }
+        };
+        img.onerror = () => resolve(null);
+        img.src = String(reader.result);
+      };
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(file);
+    });
+  }
 
   function updateCurrent(patch: Partial<OwnerCardData>) {
     setCards((prev) =>
@@ -165,9 +260,34 @@ export default function OwnerDashboard({
           logoUrl: current.logoUrl,
           accentColor: current.accentColor,
           theme: current.theme,
+          hideBranding: current.hideBranding,
+          customSlug: current.customSlug,
+          subdomain: current.subdomain,
+          seoTitle: current.seoTitle,
+          seoDescription: current.seoDescription,
+          seoKeywords: current.seoKeywords,
           showGoogleReview: current.showGoogleReview,
+          directReviewMode: current.directReviewMode,
           googleReviewUrl: current.googleReviewUrl,
           googleReviewText: current.googleReviewText,
+          showPromo: current.showPromo,
+          promoTitle: current.promoTitle,
+          promoText: current.promoText,
+          promoCode: current.promoCode,
+          showHours: current.showHours,
+          openTime: current.openTime,
+          closeTime: current.closeTime,
+          openDays: current.openDays,
+          showPayment: current.showPayment,
+          qrisImageUrl: current.qrisImageUrl,
+          qrisPayload: current.qrisPayload,
+          bankName: current.bankName,
+          bankAccountNumber: current.bankAccountNumber,
+          bankAccountHolder: current.bankAccountHolder,
+          enableOrdering: current.enableOrdering,
+          enableTableNumber: current.enableTableNumber,
+          enableUniqueCode: current.enableUniqueCode,
+          tableCount: current.tableCount,
           showWifi: current.showWifi,
           wifiSsid: current.wifiSsid,
           wifiPassword: current.wifiPassword,
@@ -204,6 +324,8 @@ export default function OwnerDashboard({
             ? {
                 ...c,
                 ...data.card,
+                customSlug: data.card.customSlug || "",
+                subdomain: data.card.subdomain || "",
               }
             : c
         )
@@ -266,13 +388,41 @@ export default function OwnerDashboard({
     );
   }
 
-  const tabs: { key: TabKey; label: string; icon: React.ReactNode }[] = [
-    { key: "profile", label: "Profil", icon: <Store className="h-4 w-4" /> },
-    { key: "review", label: "Google Review", icon: <Star className="h-4 w-4" /> },
-    { key: "wifi", label: "Wi-Fi", icon: <Wifi className="h-4 w-4" /> },
+  const isPro = isCardPro(current);
+  const remainingDays = getPlanRemainingDays(current.planExpiresAt);
+  const upgradeWaUrl = buildUpgradeWhatsAppUrl(current.slug, current.businessName);
+  const maxSocials = isPro ? PLAN_LIMITS.PRO.maxSocials : PLAN_LIMITS.BASIC.maxSocials;
+  const maxProducts = isPro ? PLAN_LIMITS.PRO.maxProducts : PLAN_LIMITS.BASIC.maxProducts;
+
+  const tabs: {
+    key: TabKey;
+    label: string;
+    icon: React.ReactNode;
+    proOnly?: boolean;
+    badge?: number;
+  }[] = [
+    { key: "profile", label: "Profil & SEO", icon: <Store className="h-4 w-4" /> },
+    { key: "review", label: "Review", icon: <Star className="h-4 w-4" /> },
+    { key: "promo", label: "Promo & QRIS", icon: <Sparkles className="h-4 w-4" />, proOnly: true },
+    { key: "wifi", label: "Wi-Fi", icon: <Wifi className="h-4 w-4" />, proOnly: true },
     { key: "socials", label: "Sosmed & Kontak", icon: <Share2 className="h-4 w-4" /> },
     { key: "catalog", label: "Katalog", icon: <ShoppingBag className="h-4 w-4" /> },
+    {
+      key: "orders",
+      label: "Pesanan",
+      icon: <ClipboardList className="h-4 w-4" />,
+      proOnly: true,
+      badge: pendingOrdersCount,
+    },
   ];
+
+  const publicSlug = isPro && current.customSlug ? current.customSlug : current.slug;
+  const activeDaysSet = new Set(
+    (current.openDays || "")
+      .split(",")
+      .map((d) => d.trim())
+      .filter(Boolean)
+  );
 
   return (
     <div className="min-h-screen bg-slate-50 pb-24">
@@ -359,17 +509,28 @@ export default function OwnerDashboard({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-3 rounded-xl bg-slate-50 px-3.5 py-2 text-xs">
-                <div>
-                  <span className="text-slate-500">Total Tap:</span>{" "}
-                  <strong className="text-slate-900">{current.viewsCount}</strong>
+              {isPro ? (
+                <div className="flex items-center gap-3 rounded-xl bg-slate-50 px-3.5 py-2 text-xs">
+                  <div>
+                    <span className="text-slate-500">Total Tap:</span>{" "}
+                    <strong className="text-slate-900">{current.viewsCount}</strong>
+                  </div>
+                  <span className="text-slate-300">|</span>
+                  <div>
+                    <span className="text-slate-500">Klik Review:</span>{" "}
+                    <strong className="text-amber-600">{current.reviewClicks}</strong>
+                  </div>
                 </div>
-                <span className="text-slate-300">|</span>
-                <div>
-                  <span className="text-slate-500">Klik Review:</span>{" "}
-                  <strong className="text-amber-600">{current.reviewClicks}</strong>
-                </div>
-              </div>
+              ) : (
+                <a
+                  href={upgradeWaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                >
+                  <Lock className="h-3.5 w-3.5" /> Statistik (PRO)
+                </a>
+              )}
 
               <button
                 type="button"
@@ -380,7 +541,22 @@ export default function OwnerDashboard({
               </button>
 
               <Link
-                href={`/c/${current.slug}`}
+                href={`/builder/${current.id}`}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+              >
+                <Globe className="h-4 w-4" /> Website Builder
+                {!isPro && <Lock className="h-3 w-3 opacity-80" />}
+              </Link>
+              <Link
+                href={`/pos/${current.id}`}
+                target="_blank"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+              >
+                <ShoppingCart className="h-4 w-4" /> Kasir POS
+                {!isPro && <Lock className="h-3 w-3 opacity-80" />}
+              </Link>
+              <Link
+                href={`/c/${publicSlug}`}
                 target="_blank"
                 className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
               >
@@ -389,6 +565,98 @@ export default function OwnerDashboard({
               </Link>
             </div>
           </div>
+
+          {/* Detailed Analytics Row (PRO) */}
+          {isPro && (
+            <div className="mt-4 grid grid-cols-5 gap-2 border-t border-slate-100 pt-3 text-center">
+              <div className="rounded-xl bg-slate-50 px-2 py-2">
+                <div className="text-[10px] font-medium text-slate-500">Tap</div>
+                <div className="text-sm font-extrabold text-slate-900">{current.viewsCount}</div>
+              </div>
+              <div className="rounded-xl bg-amber-50/70 px-2 py-2">
+                <div className="text-[10px] font-medium text-amber-700">Review</div>
+                <div className="text-sm font-extrabold text-amber-700">{current.reviewClicks}</div>
+              </div>
+              <div className="rounded-xl bg-emerald-50/70 px-2 py-2">
+                <div className="text-[10px] font-medium text-emerald-700">WhatsApp</div>
+                <div className="text-sm font-extrabold text-emerald-700">
+                  {current.whatsappClicks}
+                </div>
+              </div>
+              <div className="rounded-xl bg-blue-50/70 px-2 py-2">
+                <div className="text-[10px] font-medium text-blue-700">Sosmed</div>
+                <div className="text-sm font-extrabold text-blue-700">{current.socialClicks}</div>
+              </div>
+              <div className="rounded-xl bg-rose-50/70 px-2 py-2">
+                <div className="text-[10px] font-medium text-rose-700">Maps</div>
+                <div className="text-sm font-extrabold text-rose-700">{current.mapsClicks}</div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Plan Status Banner */}
+        <div
+          className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center ${
+            isPro
+              ? "border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50/60"
+              : "border-slate-200 bg-white"
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <div
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                isPro ? "bg-amber-500 text-white" : "bg-slate-100 text-slate-500"
+              }`}
+            >
+              <Crown className="h-5 w-5" />
+            </div>
+            <div>
+              {isPro ? (
+                <>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-extrabold text-amber-950">TapTic PRO Aktif</span>
+                    <span className="rounded-full bg-amber-200/80 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                      {remainingDays !== null ? `Sisa ${remainingDays} hari` : "Lifetime"}
+                    </span>
+                  </div>
+                  <p className="text-xs text-amber-800/80">
+                    Semua fitur terbuka: Wi-Fi QR, Katalog & Sosmed Unlimited, Tema Premium, &
+                    Statistik.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-extrabold text-slate-900">Paket BASIC</span>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                      Gratis Selamanya
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    Maks. 2 Sosmed & 5 Katalog. Upgrade ke PRO untuk buka Wi-Fi QR, Unlimited
+                    Katalog, Tema Premium & Statistik!
+                  </p>
+                </>
+              )}
+            </div>
+          </div>
+
+          {(!isPro || remainingDays !== null) && (
+            <a
+              href={upgradeWaUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold shadow-xs transition ${
+                isPro
+                  ? "border border-amber-300 bg-white text-amber-900 hover:bg-amber-50"
+                  : "bg-amber-500 text-white hover:bg-amber-600"
+              }`}
+            >
+              <Crown className="h-3.5 w-3.5" />
+              {isPro ? "Perpanjang PRO via WA" : "Upgrade ke PRO via WA"}
+            </a>
+          )}
         </div>
 
         {/* Alerts */}
@@ -421,6 +689,14 @@ export default function OwnerDashboard({
               >
                 {tab.icon}
                 {tab.label}
+                {tab.badge && tab.badge > 0 ? (
+                  <span className="rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                    {tab.badge}
+                  </span>
+                ) : null}
+                {tab.proOnly && !isPro && (
+                  <Lock className="h-3 w-3 opacity-70" />
+                )}
               </button>
             );
           })}
@@ -532,21 +808,28 @@ export default function OwnerDashboard({
                   </label>
                   <div className="grid grid-cols-3 gap-2">
                     {[
-                      { id: "clean", name: "Clean", bg: "bg-white border-slate-300 text-slate-800" },
-                      { id: "warm", name: "Warm", bg: "bg-amber-50 border-amber-300 text-amber-900" },
-                      { id: "dark", name: "Dark", bg: "bg-slate-900 border-slate-700 text-white" },
-                    ].map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => updateCurrent({ theme: t.id as "clean" | "dark" | "warm" })}
-                        className={`rounded-xl border-2 px-3 py-2.5 text-xs font-bold transition ${
-                          t.bg
-                        } ${current.theme === t.id ? "ring-2 ring-blue-500 ring-offset-1" : "opacity-75"}`}
-                      >
-                        {t.name}
-                      </button>
-                    ))}
+                      { id: "clean", name: "Clean", bg: "bg-white border-slate-300 text-slate-800", pro: false },
+                      { id: "warm", name: "Warm", bg: "bg-amber-50 border-amber-300 text-amber-900", pro: true },
+                      { id: "dark", name: "Dark", bg: "bg-slate-900 border-slate-700 text-white", pro: true },
+                    ].map((t) => {
+                      const locked = t.pro && !isPro;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          disabled={locked}
+                          onClick={() => updateCurrent({ theme: t.id as "clean" | "dark" | "warm" })}
+                          className={`inline-flex items-center justify-center gap-1 rounded-xl border-2 px-3 py-2.5 text-xs font-bold transition ${
+                            t.bg
+                          } ${current.theme === t.id ? "ring-2 ring-blue-500 ring-offset-1" : "opacity-75"} ${
+                            locked ? "cursor-not-allowed opacity-50" : ""
+                          }`}
+                        >
+                          {t.name}
+                          {locked && <Lock className="h-3 w-3" />}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -576,6 +859,255 @@ export default function OwnerDashboard({
                     />
                   </div>
                 </div>
+              </div>
+
+              {/* Custom Vanity URL (Pro Only) */}
+              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                    <Link2 className="h-3.5 w-3.5 text-blue-600" />
+                    Link Cantik (Custom URL untuk Bio Sosmed)
+                    {!isPro && (
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                        <Crown className="h-2.5 w-2.5" /> PRO
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center overflow-hidden rounded-xl border border-slate-300 bg-white">
+                  <span className="shrink-0 border-r border-slate-200 bg-slate-100 px-3 py-2 text-xs font-mono text-slate-500">
+                    /c/
+                  </span>
+                  <input
+                    type="text"
+                    disabled={!isPro}
+                    value={current.customSlug}
+                    onChange={(e) =>
+                      updateCurrent({
+                        customSlug: e.target.value
+                          .toLowerCase()
+                          .replace(/[^a-z0-9-]/g, ""),
+                      })
+                    }
+                    placeholder="misal: kopisenja"
+                    className="w-full px-3 py-2 font-mono text-xs outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                  />
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Link kartu fisik asli (<span className="font-mono">/c/{current.slug}</span>) tetap
+                  berfungsi selamanya.
+                </p>
+
+                {/* Custom Subdomain (PRO) */}
+                <div className="border-t border-slate-200/80 pt-3">
+                  <div className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                    <Globe className="h-3.5 w-3.5 text-indigo-600" />
+                    Custom Subdomain Usaha
+                    {!isPro && (
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                        <Crown className="h-2.5 w-2.5" /> PRO
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center overflow-hidden rounded-xl border border-slate-300 bg-white">
+                    <input
+                      type="text"
+                      disabled={!isPro}
+                      value={current.subdomain}
+                      onChange={(e) =>
+                        updateCurrent({
+                          subdomain: e.target.value
+                            .toLowerCase()
+                            .replace(/[^a-z0-9-]/g, ""),
+                        })
+                      }
+                      placeholder="namausaha"
+                      className="w-full px-3 py-2 font-mono text-xs outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                    />
+                    <span className="shrink-0 border-l border-slate-200 bg-slate-100 px-3 py-2 font-mono text-xs text-slate-500">
+                      .{rootDomain}
+                    </span>
+                  </div>
+                  {isPro && current.subdomain && (
+                    <p className="mt-1 text-[11px] text-indigo-700">
+                      Alamat web Anda:{" "}
+                      <a
+                        href={`https://${current.subdomain}.${rootDomain}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-mono font-bold underline"
+                      >
+                        https://{current.subdomain}.{rootDomain}
+                      </a>
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* SEO Web Settings (PRO) */}
+              <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                  <Globe className="h-3.5 w-3.5 text-emerald-600" />
+                  SEO Web (Agar Mudah Ditemukan di Google)
+                  {!isPro && (
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                      <Crown className="h-2.5 w-2.5" /> PRO
+                    </span>
+                  )}
+                </div>
+                <div className="space-y-2.5">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                      Judul SEO (Tampil di Hasil Pencarian Google)
+                    </label>
+                    <input
+                      type="text"
+                      disabled={!isPro}
+                      value={current.seoTitle}
+                      onChange={(e) => updateCurrent({ seoTitle: e.target.value })}
+                      placeholder={`${current.businessName || "Nama Usaha"} — ${
+                        current.tagline || "Kafe & Menu Terbaik"
+                      }`}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 disabled:bg-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                      Deskripsi SEO (Meta Description)
+                    </label>
+                    <textarea
+                      rows={2}
+                      disabled={!isPro}
+                      value={current.seoDescription}
+                      onChange={(e) => updateCurrent({ seoDescription: e.target.value })}
+                      placeholder="Contoh: Pesan kopi specialty & pastry segar di Kopi Senja Jakarta Selatan. Tersedia Wi-Fi cepat & pembayaran QRIS."
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 disabled:bg-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                      Kata Kunci Pencarian (pisahkan dengan koma)
+                    </label>
+                    <input
+                      type="text"
+                      disabled={!isPro}
+                      value={current.seoKeywords}
+                      onChange={(e) => updateCurrent({ seoKeywords: e.target.value })}
+                      placeholder="kafe jakarta, kopi susu gula aren, menu kopi senja"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 disabled:bg-slate-100"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Operating Hours (Pro Only) */}
+              <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                      <Clock className="h-3.5 w-3.5 text-emerald-600" />
+                      Jam Operasional & Status Buka/Tutup Otomatis
+                      {!isPro && (
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                          <Crown className="h-2.5 w-2.5" /> PRO
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      Menampilkan badge hijau &quot;Sedang Buka&quot; atau merah &quot;Tutup&quot;
+                      secara otomatis.
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    disabled={!isPro}
+                    checked={isPro && current.showHours}
+                    onChange={(e) => updateCurrent({ showHours: e.target.checked })}
+                    className="h-5 w-5 rounded border-slate-300 text-blue-600 disabled:opacity-40"
+                  />
+                </div>
+
+                {isPro && current.showHours && (
+                  <div className="space-y-3 border-t border-slate-200/80 pt-3">
+                    <div>
+                      <span className="mb-1.5 block text-[11px] font-semibold text-slate-600">
+                        Hari Buka:
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {DAY_OPTIONS.map((d) => {
+                          const active = activeDaysSet.has(d.key);
+                          return (
+                            <button
+                              key={d.key}
+                              type="button"
+                              onClick={() => {
+                                const next = new Set(activeDaysSet);
+                                if (active) next.delete(d.key);
+                                else next.add(d.key);
+                                updateCurrent({ openDays: Array.from(next).join(",") });
+                              }}
+                              className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                                active
+                                  ? "bg-emerald-600 text-white"
+                                  : "border border-slate-300 bg-white text-slate-600"
+                              }`}
+                            >
+                              {d.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                          Jam Buka
+                        </label>
+                        <input
+                          type="time"
+                          value={current.openTime}
+                          onChange={(e) => updateCurrent({ openTime: e.target.value })}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                          Jam Tutup
+                        </label>
+                        <input
+                          type="time"
+                          value={current.closeTime}
+                          onChange={(e) => updateCurrent({ closeTime: e.target.value })}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Hide Branding (Pro Only) */}
+              <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3">
+                <div>
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                    Sembunyikan Watermark &quot;Powered by TapTic&quot;
+                    {!isPro && (
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                        <Crown className="h-2.5 w-2.5" /> PRO
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    Tampilkan halaman kartu 100% atas nama brand usaha Anda sendiri.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  disabled={!isPro}
+                  checked={isPro && current.hideBranding}
+                  onChange={(e) => updateCurrent({ hideBranding: e.target.checked })}
+                  className="h-5 w-5 rounded border-slate-300 text-blue-600 disabled:opacity-40"
+                />
               </div>
             </div>
           )}
@@ -631,75 +1163,376 @@ export default function OwnerDashboard({
                     className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
                   />
                 </div>
+
+                {/* Direct Redirect Mode (PRO) */}
+                <div className="flex items-center justify-between rounded-xl border border-amber-200/80 bg-amber-50/50 px-4 py-3">
+                  <div>
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                      Mode Direct Redirect (1-Tap Langsung ke Google Review)
+                      {!isPro && (
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                          <Crown className="h-2.5 w-2.5" /> PRO
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-600">
+                      Jika aktif, pelanggan yang tap kartu langsung diarahkan ke link Google Review
+                      tanpa mampir ke halaman Hub.
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    disabled={!isPro}
+                    checked={isPro && current.directReviewMode}
+                    onChange={(e) => updateCurrent({ directReviewMode: e.target.checked })}
+                    className="h-5 w-5 rounded border-slate-300 text-amber-600 disabled:opacity-40"
+                  />
+                </div>
               </div>
+            </div>
+          )}
+
+          {/* TAB NEW: PROMO & QRIS (PRO) */}
+          {activeTab === "promo" && (
+            <div className="space-y-6">
+              {!isPro ? (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-6 text-center">
+                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500 text-white">
+                    <Lock className="h-6 w-6" />
+                  </div>
+                  <h3 className="text-base font-extrabold text-amber-950">
+                    Banner Promo Voucher & QRIS Toko Khusus Paket PRO
+                  </h3>
+                  <p className="mx-auto mt-1.5 max-w-md text-xs text-amber-800">
+                    Tingkatkan ulasan & transaksi dengan menampilkan voucher diskon kasir serta
+                    QRIS/rekening toko langsung di kartu pintar Anda.
+                  </p>
+                  <a
+                    href={upgradeWaUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-bold text-white hover:bg-amber-600"
+                  >
+                    <Crown className="h-4 w-4" /> Upgrade ke TapTic PRO via WhatsApp
+                  </a>
+                </div>
+              ) : (
+                <>
+                  {/* Promo Banner Section */}
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <h2 className="flex items-center gap-1.5 text-base font-bold text-slate-900">
+                          <Sparkles className="h-4 w-4 text-amber-500" />
+                          Banner Promo / Voucher Kasir
+                        </h2>
+                        <p className="text-xs text-slate-500">
+                          Tampil mencolok di bagian atas kartu untuk menarik ulasan atau promo
+                          khusus.
+                        </p>
+                      </div>
+                      <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={current.showPromo}
+                          onChange={(e) => updateCurrent({ showPromo: e.target.checked })}
+                          className="h-5 w-5 rounded border-slate-300 text-blue-600"
+                        />
+                        Tampilkan
+                      </label>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          Judul Promo
+                        </label>
+                        <input
+                          type="text"
+                          value={current.promoTitle}
+                          onChange={(e) => updateCurrent({ promoTitle: e.target.value })}
+                          placeholder="Contoh: Diskon 10% Khusus Hari Ini!"
+                          className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          Kode Voucher (Opsional)
+                        </label>
+                        <input
+                          type="text"
+                          value={current.promoCode}
+                          onChange={(e) =>
+                            updateCurrent({ promoCode: e.target.value.toUpperCase() })
+                          }
+                          placeholder="Contoh: REVIEW10"
+                          className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 font-mono text-sm uppercase outline-none focus:border-blue-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700">
+                        Keterangan Promo
+                      </label>
+                      <input
+                        type="text"
+                        value={current.promoText}
+                        onChange={(e) => updateCurrent({ promoText: e.target.value })}
+                        placeholder="Tunjukkan ulasan Google Anda ke kasir untuk klaim diskon."
+                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+                      />
+                    </div>
+                  </div>
+
+                  {/* QRIS & Bank Section */}
+                  <div className="space-y-4 border-t border-slate-200 pt-5">
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <h2 className="flex items-center gap-1.5 text-base font-bold text-slate-900">
+                          <Wallet className="h-4 w-4 text-blue-600" />
+                          Pembayaran QRIS & Rekening Toko
+                        </h2>
+                        <p className="text-xs text-slate-500">
+                          Pelanggan dapat membuka QRIS atau menyalin nomor rekening dengan 1 klik.
+                        </p>
+                      </div>
+                      <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={current.showPayment}
+                          onChange={(e) => updateCurrent({ showPayment: e.target.checked })}
+                          className="h-5 w-5 rounded border-slate-300 text-blue-600"
+                        />
+                        Tampilkan
+                      </label>
+                    </div>
+
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                      <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                        {current.qrisImageUrl ? (
+                          <img
+                            src={current.qrisImageUrl}
+                            alt="QRIS"
+                            className="h-full w-full object-contain p-1"
+                          />
+                        ) : (
+                          <QrCode className="h-8 w-8 text-slate-300" />
+                        )}
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                          <Upload className="h-4 w-4" />
+                          Unggah Gambar QRIS Toko
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              setQrisDecodeMsg("");
+                              const [url, decoded] = await Promise.all([
+                                uploadImage(file),
+                                decodeQrisFromFile(file),
+                              ]);
+                              if (url) {
+                                updateCurrent({
+                                  qrisImageUrl: url,
+                                  ...(decoded ? { qrisPayload: decoded } : {}),
+                                });
+                                if (decoded) {
+                                  setQrisDecodeMsg(
+                                    "Kode QRIS otomatis terbaca! QRIS Dinamis siap digunakan untuk pemesanan katalog."
+                                  );
+                                } else {
+                                  setQrisDecodeMsg(
+                                    "Gambar QRIS tersimpan (jika ingin QRIS Dinamis otomatis, pastikan gambar QRIS jernih/tidak buram atau tempel kode QRIS manual di bawah)."
+                                  );
+                                }
+                              }
+                            }}
+                          />
+                        </label>
+                        {current.qrisImageUrl && (
+                          <button
+                            type="button"
+                            onClick={() => updateCurrent({ qrisImageUrl: "" })}
+                            className="ml-2 text-xs text-red-600 hover:underline"
+                          >
+                            Hapus QRIS
+                          </button>
+                        )}
+                        <p className="text-xs text-slate-400">
+                          Unggah foto QRIS statis Anda — sistem otomatis membaca datanya agar bisa
+                          menjadi <strong>QRIS Dinamis</strong> (nominal terisi otomatis saat
+                          pelanggan pesan katalog).
+                        </p>
+                        {qrisDecodeMsg && (
+                          <p className="text-xs font-medium text-emerald-700">{qrisDecodeMsg}</p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Dynamic QRIS Payload Status / Manual Input */}
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                      <div className="mb-1 flex items-center justify-between">
+                        <label className="text-xs font-semibold text-slate-700">
+                          Data QRIS Dinamis (Otomatis terisi dari foto QRIS)
+                        </label>
+                        {isValidQrisPayload(current.qrisPayload) ? (
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                            QRIS Dinamis Aktif ✓
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                            Belum Terdeteksi
+                          </span>
+                        )}
+                      </div>
+                      <input
+                        type="text"
+                        value={current.qrisPayload}
+                        onChange={(e) => updateCurrent({ qrisPayload: e.target.value.trim() })}
+                        placeholder="000201010211... (otomatis terisi saat upload gambar QRIS yang jelas)"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-[11px] outline-none focus:border-blue-500"
+                      />
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          Nama Bank / E-Wallet
+                        </label>
+                        <input
+                          type="text"
+                          value={current.bankName}
+                          onChange={(e) => updateCurrent({ bankName: e.target.value })}
+                          placeholder="Contoh: BCA / Mandiri / DANA"
+                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          Nomor Rekening / HP
+                        </label>
+                        <input
+                          type="text"
+                          value={current.bankAccountNumber}
+                          onChange={(e) => updateCurrent({ bankAccountNumber: e.target.value })}
+                          placeholder="1234567890"
+                          className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          Atas Nama
+                        </label>
+                        <input
+                          type="text"
+                          value={current.bankAccountHolder}
+                          onChange={(e) => updateCurrent({ bankAccountHolder: e.target.value })}
+                          placeholder="PT / Nama Pemilik"
+                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           )}
 
           {/* TAB 3: WI-FI */}
           {activeTab === "wifi" && (
             <div className="space-y-5">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-base font-bold text-slate-900">Wi-Fi Toko / Kafe</h2>
-                  <p className="text-xs text-slate-500">
-                    Pelanggan bisa salin password 1 klik atau scan QR Wi-Fi langsung dari kartu.
+              {!isPro ? (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-6 text-center">
+                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500 text-white">
+                    <Lock className="h-6 w-6" />
+                  </div>
+                  <h3 className="text-base font-extrabold text-amber-950">
+                    Fitur Wi-Fi Instan & QR Wi-Fi Khusus Paket PRO
+                  </h3>
+                  <p className="mx-auto mt-1.5 max-w-md text-xs text-amber-800">
+                    Memudahkan pengunjung kafe/toko Anda tersambung ke Wi-Fi cukup dengan 1 klik
+                    salin password atau scan QR Wi-Fi otomatis.
                   </p>
-                </div>
-                <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={current.showWifi}
-                    onChange={(e) => updateCurrent({ showWifi: e.target.checked })}
-                    className="h-5 w-5 rounded border-slate-300 text-blue-600"
-                  />
-                  Tampilkan
-                </label>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Nama Wi-Fi (SSID)
-                  </label>
-                  <input
-                    type="text"
-                    value={current.wifiSsid}
-                    onChange={(e) => updateCurrent({ wifiSsid: e.target.value })}
-                    placeholder="Contoh: KopiSenja_Guest"
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Keamanan Jaringan
-                  </label>
-                  <select
-                    value={current.wifiSecurity}
-                    onChange={(e) =>
-                      updateCurrent({ wifiSecurity: e.target.value as "WPA" | "WEP" | "nopass" })
-                    }
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+                  <a
+                    href={upgradeWaUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-bold text-white hover:bg-amber-600"
                   >
-                    <option value="WPA">WPA / WPA2 / WPA3 (Umum)</option>
-                    <option value="WEP">WEP</option>
-                    <option value="nopass">Tanpa Password (Terbuka)</option>
-                  </select>
+                    <Crown className="h-4 w-4" /> Upgrade ke TapTic PRO via WhatsApp
+                  </a>
                 </div>
-              </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <h2 className="text-base font-bold text-slate-900">Wi-Fi Toko / Kafe</h2>
+                      <p className="text-xs text-slate-500">
+                        Pelanggan bisa salin password 1 klik atau scan QR Wi-Fi langsung dari kartu.
+                      </p>
+                    </div>
+                    <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={current.showWifi}
+                        onChange={(e) => updateCurrent({ showWifi: e.target.checked })}
+                        className="h-5 w-5 rounded border-slate-300 text-blue-600"
+                      />
+                      Tampilkan
+                    </label>
+                  </div>
 
-              {current.wifiSecurity !== "nopass" && (
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Password Wi-Fi
-                  </label>
-                  <input
-                    type="text"
-                    value={current.wifiPassword}
-                    onChange={(e) => updateCurrent({ wifiPassword: e.target.value })}
-                    placeholder="Masukkan password Wi-Fi tamu"
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
-                  />
-                </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700">
+                        Nama Wi-Fi (SSID)
+                      </label>
+                      <input
+                        type="text"
+                        value={current.wifiSsid}
+                        onChange={(e) => updateCurrent({ wifiSsid: e.target.value })}
+                        placeholder="Contoh: KopiSenja_Guest"
+                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700">
+                        Keamanan Jaringan
+                      </label>
+                      <select
+                        value={current.wifiSecurity}
+                        onChange={(e) =>
+                          updateCurrent({ wifiSecurity: e.target.value as "WPA" | "WEP" | "nopass" })
+                        }
+                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+                      >
+                        <option value="WPA">WPA / WPA2 / WPA3 (Umum)</option>
+                        <option value="WEP">WEP</option>
+                        <option value="nopass">Tanpa Password (Terbuka)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {current.wifiSecurity !== "nopass" && (
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700">
+                        Password Wi-Fi
+                      </label>
+                      <input
+                        type="text"
+                        value={current.wifiPassword}
+                        onChange={(e) => updateCurrent({ wifiPassword: e.target.value })}
+                        placeholder="Masukkan password Wi-Fi tamu"
+                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+                      />
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )}
@@ -914,20 +1747,41 @@ export default function OwnerDashboard({
                   })}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateCurrent({
-                      socials: [
-                        ...current.socials,
-                        { platform: "instagram", label: "", url: "" },
-                      ],
-                    })
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  <Plus className="h-4 w-4" /> Tambah Akun Sosmed
-                </button>
+                {current.socials.length < maxSocials ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateCurrent({
+                        socials: [
+                          ...current.socials,
+                          { platform: "instagram", label: "", url: "" },
+                        ],
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    <Plus className="h-4 w-4" /> Tambah Akun Sosmed
+                    {!isPro && (
+                      <span className="text-slate-400">
+                        ({current.socials.length}/{maxSocials})
+                      </span>
+                    )}
+                  </button>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                    <span>
+                      Paket BASIC dibatasi maksimal <strong>{maxSocials} akun sosmed</strong>.
+                    </span>
+                    <a
+                      href={upgradeWaUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-bold text-amber-700 underline"
+                    >
+                      <Crown className="h-3.5 w-3.5" /> Upgrade ke PRO (Unlimited)
+                    </a>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -964,6 +1818,116 @@ export default function OwnerDashboard({
                   placeholder="Katalog Produk & Menu"
                   className="w-full max-w-md rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-blue-500"
                 />
+              </div>
+
+              {/* Online Ordering & Table Number Settings (PRO) */}
+              <div className="space-y-3 rounded-2xl border border-blue-200/80 bg-blue-50/40 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                      <ShoppingBag className="h-4 w-4 text-blue-600" />
+                      Aktifkan Pemesanan via Katalog & QRIS Dinamis
+                      {!isPro && (
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                          <Crown className="h-2.5 w-2.5" /> PRO
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-600">
+                      Pelanggan bisa masukkan menu ke keranjang, bayar pakai QRIS Dinamis, pesanan
+                      masuk ke tab <strong>Pesanan</strong>, dan pelanggan bisa memantau statusnya.
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    disabled={!isPro}
+                    checked={isPro && current.enableOrdering}
+                    onChange={(e) => updateCurrent({ enableOrdering: e.target.checked })}
+                    className="h-5 w-5 rounded border-slate-300 text-blue-600 disabled:opacity-40"
+                  />
+                </div>
+
+                {isPro && current.enableOrdering && (
+                  <div className="space-y-3 border-t border-blue-200/60 pt-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                          <Sparkles className="h-3.5 w-3.5 text-amber-600" />
+                          Kode Unik Nominal QRIS (+Rp 1 s/d Rp 99)
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                          Menambahkan angka unik acak di belakang nominal QRIS agar kasir mudah
+                          membedakan pembayaran saat pesanan ramai.
+                        </p>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={current.enableUniqueCode}
+                        onChange={(e) => updateCurrent({ enableUniqueCode: e.target.checked })}
+                        className="h-5 w-5 rounded border-slate-300 text-amber-600"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                          <Utensils className="h-3.5 w-3.5 text-indigo-600" />
+                          Aktifkan Fitur No. Meja (Opsional — Cocok untuk Kafe/Resto)
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                          Pelanggan dapat memilih nomor meja saat pesan, atau scan QR khusus per
+                          meja.
+                        </p>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={current.enableTableNumber}
+                        onChange={(e) => updateCurrent({ enableTableNumber: e.target.checked })}
+                        className="h-5 w-5 rounded border-slate-300 text-indigo-600"
+                      />
+                    </div>
+
+                    {current.enableTableNumber && (
+                      <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
+                        <div className="flex flex-wrap items-center gap-3">
+                          <label className="text-xs font-semibold text-slate-700">
+                            Jumlah Meja:
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={200}
+                            value={current.tableCount}
+                            onChange={(e) =>
+                              updateCurrent({
+                                tableCount: Math.max(1, Math.min(200, Number(e.target.value) || 1)),
+                              })
+                            }
+                            className="w-20 rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-bold"
+                          />
+                          <span className="text-[11px] text-slate-500">
+                            Klik nomor meja di bawah untuk unduh QR khusus meja:
+                          </span>
+                        </div>
+                        <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto pt-1">
+                          {Array.from(
+                            { length: Math.min(current.tableCount || 10, 50) },
+                            (_, idx) => idx + 1
+                          ).map((num) => (
+                            <button
+                              key={num}
+                              type="button"
+                              onClick={() => setTableQrNumber(num)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+                            >
+                              <QrCode className="h-3 w-3" /> Meja {num}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="space-y-4">
@@ -1114,28 +2078,83 @@ export default function OwnerDashboard({
                 ))}
               </div>
 
-              <button
-                type="button"
-                onClick={() =>
-                  updateCurrent({
-                    products: [
-                      ...current.products,
-                      {
-                        name: "",
-                        category: "Umum",
-                        price: 0,
-                        description: "",
-                        imageUrl: "",
-                        isAvailable: true,
-                        isFeatured: false,
-                      },
-                    ],
-                  })
-                }
-                className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-slate-300 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                <Plus className="h-4 w-4" /> Tambah Produk / Menu
-              </button>
+              {current.products.length < maxProducts ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateCurrent({
+                      products: [
+                        ...current.products,
+                        {
+                          name: "",
+                          category: "Umum",
+                          price: 0,
+                          description: "",
+                          imageUrl: "",
+                          isAvailable: true,
+                          isFeatured: false,
+                        },
+                      ],
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-slate-300 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  <Plus className="h-4 w-4" /> Tambah Produk / Menu
+                  {!isPro && (
+                    <span className="text-slate-400">
+                      ({current.products.length}/{maxProducts})
+                    </span>
+                  )}
+                </button>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                  <span>
+                    Paket BASIC dibatasi maksimal <strong>{maxProducts} item katalog</strong>.
+                  </span>
+                  <a
+                    href={upgradeWaUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-bold text-amber-700 underline"
+                  >
+                    <Crown className="h-3.5 w-3.5" /> Upgrade ke PRO (Unlimited Katalog)
+                  </a>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 7: PESANAN MASUK (PRO) */}
+          {activeTab === "orders" && (
+            <div>
+              {!isPro ? (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-6 text-center">
+                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500 text-white">
+                    <Lock className="h-6 w-6" />
+                  </div>
+                  <h3 className="text-base font-extrabold text-amber-950">
+                    Pemesanan Katalog & QRIS Dinamis Khusus Paket PRO
+                  </h3>
+                  <p className="mx-auto mt-1.5 max-w-md text-xs text-amber-800">
+                    Terima pesanan langsung dari kartu meja, tampilkan QRIS Dinamis dengan nominal
+                    otomatis, konfirmasi pesanan, dan pantau status pesanan pelanggan secara live.
+                  </p>
+                  <a
+                    href={upgradeWaUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-bold text-white hover:bg-amber-600"
+                  >
+                    <Crown className="h-4 w-4" /> Upgrade ke TapTic PRO via WhatsApp
+                  </a>
+                </div>
+              ) : (
+                <OwnerOrdersTab
+                  cardId={current.id}
+                  businessName={current.businessName}
+                  onPendingCountChange={setPendingOrdersCount}
+                />
+              )}
             </div>
           )}
         </div>
@@ -1163,8 +2182,17 @@ export default function OwnerDashboard({
         <QrModal
           title={current.businessName || `Kartu /c/${current.slug}`}
           subtitle="Cetak atau tampilkan QR ini di meja kasir"
-          value={`${origin}/c/${current.slug}`}
+          value={`${origin}/c/${publicSlug}`}
           onClose={() => setShowQr(false)}
+        />
+      )}
+
+      {tableQrNumber !== null && (
+        <QrModal
+          title={`QR Meja ${tableQrNumber} — ${current.businessName}`}
+          subtitle="Pelanggan yang scan QR ini otomatis terisi Nomor Meja saat memesan"
+          value={`${origin}/c/${publicSlug}?meja=${tableQrNumber}`}
+          onClose={() => setTableQrNumber(null)}
         />
       )}
     </div>

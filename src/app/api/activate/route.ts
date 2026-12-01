@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getSession, setSessionCookie } from "@/lib/auth";
+import { TRIAL_DAYS } from "@/lib/plans";
 
 const activateSchema = z.object({
   slug: z.string().min(1, "Kode kartu wajib diisi"),
@@ -121,11 +122,15 @@ export async function POST(request: Request) {
       }
     }
 
+    const trialEndsAt = new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000);
+
     const updatedCard = await prisma.card.update({
       where: { id: card.id },
       data: {
         status: "ACTIVE",
         activatedAt: new Date(),
+        plan: "PRO",
+        planExpiresAt: trialEndsAt,
         ownerId,
         businessName: businessName.trim(),
         tagline: "Selamat datang di halaman resmi kami",

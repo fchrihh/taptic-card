@@ -17,6 +17,16 @@ export function generateActivationCode(): string {
   return `${part1}-${part2}`;
 }
 
+export function generateOrderCode(): string {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = crypto.randomBytes(5);
+  let code = "TT-";
+  for (let i = 0; i < 5; i++) {
+    code += chars[bytes[i] % chars.length];
+  }
+  return code;
+}
+
 export function formatRupiah(amount: number): string {
   return new Intl.NumberFormat("id-ID", {
     style: "currency",

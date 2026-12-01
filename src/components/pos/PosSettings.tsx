@@ -1,0 +1,190 @@
+"use client";
+
+import { useState } from "react";
+import { CheckCircle2, Loader2, Printer, Save } from "lucide-react";
+import { printReceipt, type PosCardInfo, type PosOrder } from "@/lib/pos";
+
+export interface PosSettingsValues {
+  taxPercent: number;
+  serviceChargePercent: number;
+  receiptFooter: string;
+  receiptPaperWidth: number;
+}
+
+export default function PosSettings({
+  card,
+  onSaved,
+}: {
+  card: PosCardInfo;
+  onSaved: (settings: PosSettingsValues) => void;
+}) {
+  const [tax, setTax] = useState(String(card.taxPercent));
+  const [service, setService] = useState(String(card.serviceChargePercent));
+  const [footer, setFooter] = useState(card.receiptFooter);
+  const [paper, setPaper] = useState(card.receiptPaperWidth === 80 ? 80 : 58);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      const body: PosSettingsValues = {
+        taxPercent: Math.min(100, Math.max(0, Math.round(Number(tax) || 0))),
+        serviceChargePercent: Math.min(100, Math.max(0, Math.round(Number(service) || 0))),
+        receiptFooter: footer.trim(),
+        receiptPaperWidth: paper,
+      };
+      const res = await fetch(`/api/owner/cards/${card.id}/pos/settings`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Gagal menyimpan pengaturan");
+        return;
+      }
+      onSaved(data.settings as PosSettingsValues);
+      setMessage("Pengaturan kasir tersimpan & langsung berlaku untuk semua pesanan baru.");
+    } catch {
+      setError("Gagal terhubung ke server");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function testPrint() {
+    const now = new Date().toISOString();
+    const sample: PosOrder = {
+      id: "sample",
+      orderCode: "TT-CONTOH",
+      source: "POS",
+      orderType: "DINE_IN",
+      customerName: "Pelanggan Contoh",
+      customerPhone: "",
+      tableNumber: "5",
+      notes: "",
+      cashierName: "Kasir",
+      paymentMethod: "CASH",
+      uniqueCode: 0,
+      subtotal: 45000,
+      discountAmount: 0,
+      serviceAmount: Math.round((45000 * (Number(service) || 0)) / 100),
+      taxAmount: 0,
+      totalAmount: 50000,
+      cashReceived: 50000,
+      changeAmount: 0,
+      status: "COMPLETED",
+      paidAt: now,
+      createdAt: now,
+      updatedAt: now,
+      items: [
+        { id: "1", productName: "Es Kopi Susu", price: 25000, quantity: 1, subtotal: 25000 },
+        { id: "2", productName: "Butter Croissant", price: 20000, quantity: 1, subtotal: 20000 },
+      ],
+    };
+    printReceipt(sample, { ...card, taxPercent: Number(tax) || 0, serviceChargePercent: Number(service) || 0, receiptFooter: footer, receiptPaperWidth: paper });
+  }
+
+  return (
+    <div className="flex-1 overflow-y-auto p-3 sm:p-4">
+      <form onSubmit={handleSave} className="mx-auto max-w-2xl space-y-4">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <h2 className="text-base font-extrabold">Pajak &amp; Biaya Layanan</h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Otomatis dihitung di kasir <strong>dan</strong> pesanan online pelanggan, lengkap dengan rincian transparan di
+            halaman checkout &amp; struk. Isi <strong>0</strong> jika tidak dipakai.
+          </p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">Pajak / PPN / PB1 (%)</label>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={tax}
+                onChange={(e) => setTax(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+              />
+              <p className="mt-1 text-[11px] text-slate-400">Contoh: 10 (PB1 restoran) atau 11 (PPN).</p>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">Service Charge (%)</label>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={service}
+                onChange={(e) => setService(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+              />
+              <p className="mt-1 text-[11px] text-slate-400">Pajak dihitung dari (subtotal − diskon + service).</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <h2 className="text-base font-extrabold">Struk &amp; Printer</h2>
+          <div className="mt-3 space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">Lebar Kertas Thermal</label>
+              <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-xs font-bold">
+                {[58, 80].map((w) => (
+                  <button
+                    key={w}
+                    type="button"
+                    onClick={() => setPaper(w)}
+                    className={`rounded-lg px-4 py-2 ${paper === w ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"}`}
+                  >
+                    {w} mm
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">Pesan di Bawah Struk</label>
+              <input
+                type="text"
+                maxLength={200}
+                value={footer}
+                onChange={(e) => setFooter(e.target.value)}
+                placeholder="Terima kasih sudah berkunjung!"
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={testPrint}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            >
+              <Printer className="h-4 w-4" /> Cetak Struk Contoh
+            </button>
+            <p className="text-[11px] text-slate-400">
+              Tip: di dialog cetak browser, pilih printer thermal Anda dan set margin ke &quot;None / Tidak ada&quot;.
+            </p>
+          </div>
+        </div>
+
+        {message && (
+          <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+            <CheckCircle2 className="h-4 w-4 shrink-0" /> {message}
+          </div>
+        )}
+        {error && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
+
+        <button
+          type="submit"
+          disabled={saving}
+          className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60"
+        >
+          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+          Simpan Pengaturan Kasir
+        </button>
+      </form>
+    </div>
+  );
+}

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { isCardPro, PLAN_LIMITS } from "@/lib/plans";
 
 const socialSchema = z.object({
   platform: z.string().min(1),
@@ -22,14 +23,62 @@ const productSchema = z.object({
 const updateCardSchema = z.object({
   businessName: z.string().min(1, "Nama usaha wajib diisi").max(120),
   tagline: z.string().max(160).default(""),
-  description: z.string().max(600).default(""),
+  description: z.string().max(500).default(""),
   logoUrl: z.string().default(""),
   accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#2563eb"),
   theme: z.enum(["clean", "dark", "warm"]).default("clean"),
+  hideBranding: z.boolean().default(false),
+  customSlug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(
+      /^[a-z0-9-]{3,40}$/,
+      "Link cantik harus 3–40 karakter (huruf kecil, angka, atau tanda strip -)"
+    )
+    .or(z.literal(""))
+    .default(""),
+  subdomain: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(
+      /^[a-z0-9-]{3,40}$/,
+      "Subdomain harus 3–40 karakter (huruf kecil, angka, atau tanda strip -)"
+    )
+    .or(z.literal(""))
+    .default(""),
+
+  seoTitle: z.string().max(120).default(""),
+  seoDescription: z.string().max(300).default(""),
+  seoKeywords: z.string().max(250).default(""),
 
   showGoogleReview: z.boolean().default(true),
+  directReviewMode: z.boolean().default(false),
   googleReviewUrl: z.string().default(""),
   googleReviewText: z.string().max(100).default("Beri Ulasan Bintang 5 di Google"),
+
+  showPromo: z.boolean().default(false),
+  promoTitle: z.string().max(120).default(""),
+  promoText: z.string().max(300).default(""),
+  promoCode: z.string().max(50).default(""),
+
+  showHours: z.boolean().default(false),
+  openTime: z.string().max(10).default("09:00"),
+  closeTime: z.string().max(10).default("21:00"),
+  openDays: z.string().max(30).default("1,2,3,4,5,6,0"),
+
+  showPayment: z.boolean().default(false),
+  qrisImageUrl: z.string().max(300).default(""),
+  qrisPayload: z.string().max(600).default(""),
+  bankName: z.string().max(80).default(""),
+  bankAccountNumber: z.string().max(60).default(""),
+  bankAccountHolder: z.string().max(100).default(""),
+
+  enableOrdering: z.boolean().default(false),
+  enableTableNumber: z.boolean().default(false),
+  enableUniqueCode: z.boolean().default(true),
+  tableCount: z.number().int().min(1).max(200).default(10),
 
   showWifi: z.boolean().default(false),
   wifiSsid: z.string().max(80).default(""),
@@ -101,7 +150,86 @@ export async function PATCH(
       );
     }
 
-    const { socials, products, ...cardFields } = parsed.data;
+    const { socials, products, customSlug, subdomain, ...cardFields } = parsed.data;
+    const isPro = isCardPro(existing);
+
+    const RESERVED_SUBDOMAINS = new Set(["www", "admin", "api", "app", "mail", "panel", "cpanel"]);
+    const normalizedCustomSlug = isPro && customSlug ? customSlug.trim().toLowerCase() : null;
+    const normalizedSubdomain = isPro && subdomain ? subdomain.trim().toLowerCase() : null;
+
+    if (normalizedCustomSlug) {
+      const conflict = await prisma.card.findFirst({
+        where: {
+          id: { not: id },
+          OR: [
+            { slug: normalizedCustomSlug },
+            { customSlug: normalizedCustomSlug },
+            { subdomain: normalizedCustomSlug },
+          ],
+        },
+      });
+      if (conflict) {
+        return NextResponse.json(
+          { error: `Link cantik "/c/${normalizedCustomSlug}" sudah dipakai kartu lain.` },
+          { status: 409 }
+        );
+      }
+    }
+
+    if (normalizedSubdomain) {
+      if (RESERVED_SUBDOMAINS.has(normalizedSubdomain)) {
+        return NextResponse.json(
+          { error: `Subdomain "${normalizedSubdomain}" tidak tersedia untuk digunakan.` },
+          { status: 400 }
+        );
+      }
+      const subConflict = await prisma.card.findFirst({
+        where: {
+          id: { not: id },
+          OR: [
+            { subdomain: normalizedSubdomain },
+            { slug: normalizedSubdomain },
+            { customSlug: normalizedSubdomain },
+          ],
+        },
+      });
+      if (subConflict) {
+        return NextResponse.json(
+          { error: `Subdomain "${normalizedSubdomain}" sudah dipakai usaha lain.` },
+          { status: 409 }
+        );
+      }
+    }
+
+    // Enforce Freemium limits on the server side
+    const safeCardFields = isPro
+      ? {
+          ...cardFields,
+          customSlug: normalizedCustomSlug,
+          subdomain: normalizedSubdomain,
+        }
+      : {
+          ...cardFields,
+          customSlug: existing.customSlug,
+          subdomain: existing.subdomain,
+          theme: "clean" as const,
+          hideBranding: false,
+          directReviewMode: false,
+          showPromo: false,
+          showHours: false,
+          showPayment: false,
+          enableOrdering: false,
+          enableTableNumber: false,
+          showWifi: false,
+        };
+
+    const allowedSocials = isPro
+      ? socials
+      : socials.slice(0, PLAN_LIMITS.BASIC.maxSocials);
+
+    const allowedProducts = isPro
+      ? products
+      : products.slice(0, PLAN_LIMITS.BASIC.maxProducts);
 
     const updated = await prisma.$transaction(async (tx) => {
       await tx.socialLink.deleteMany({ where: { cardId: id } });
@@ -110,9 +238,9 @@ export async function PATCH(
       return tx.card.update({
         where: { id },
         data: {
-          ...cardFields,
+          ...safeCardFields,
           socials: {
-            create: socials.map((s, idx) => ({
+            create: allowedSocials.map((s, idx) => ({
               platform: s.platform,
               label: s.label.trim(),
               url: s.url.trim(),
@@ -120,7 +248,7 @@ export async function PATCH(
             })),
           },
           products: {
-            create: products.map((p, idx) => ({
+            create: allowedProducts.map((p, idx) => ({
               name: p.name.trim(),
               category: p.category.trim() || "Umum",
               price: p.price,

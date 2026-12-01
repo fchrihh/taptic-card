@@ -1,0 +1,1290 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Star,
+  Wifi,
+  Copy,
+  Check,
+  QrCode,
+  MapPin,
+  MessageCircle,
+  ExternalLink,
+  ShoppingBag,
+  Store,
+  Sparkles,
+  Clock,
+  Wallet,
+  X,
+  Plus,
+  Minus,
+  ShoppingCart,
+  Utensils,
+  Loader2,
+  ChevronDown,
+  BookOpen,
+} from "lucide-react";
+import type { PublicCardData } from "@/components/PublicCardView";
+import type { BlogPostItem, WebsiteConfig } from "@/lib/website";
+import { THEME_PRESETS } from "@/lib/website";
+import { buildWifiQrPayload, formatRupiah, normalizeWhatsApp } from "@/lib/utils";
+import { calcTotals } from "@/lib/pos";
+import QrModal from "@/components/QrModal";
+import SocialIcon from "@/components/SocialIcon";
+
+export default function WebsiteRenderer({
+  card,
+  config,
+  previewMode = false,
+}: {
+  card: PublicCardData;
+  config: WebsiteConfig;
+  previewMode?: boolean;
+}) {
+  const router = useRouter();
+  const preset = THEME_PRESETS[config.preset] || THEME_PRESETS.clean;
+  const isDark = preset.isDark;
+  const primary = config.primaryColor || preset.primaryColor;
+  const bgColor = config.bgColor || preset.bgColor;
+
+  const fontClass =
+    config.font === "serif"
+      ? "font-serif"
+      : config.font === "rounded"
+        ? "font-sans tracking-normal"
+        : "font-sans";
+
+  const btnRadius =
+    config.buttonStyle === "pill"
+      ? "rounded-full"
+      : config.buttonStyle === "sharp"
+        ? "rounded-md"
+        : "rounded-xl";
+
+  const [selectedCategory, setSelectedCategory] = useState("Semua");
+  const [openFaq, setOpenFaq] = useState<string | null>(null);
+  const [activePost, setActivePost] = useState<BlogPostItem | null>(null);
+  const [zoomImage, setZoomImage] = useState<string | null>(null);
+  const [showWifiQr, setShowWifiQr] = useState(false);
+  const [showQrisModal, setShowQrisModal] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [isOpenNow, setIsOpenNow] = useState<boolean | null>(null);
+
+  // Cart & Ordering state
+  const [cart, setCart] = useState<Record<string, number>>({});
+  const [showCheckout, setShowCheckout] = useState(false);
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [tableNumber, setTableNumber] = useState(card.initialTable || "");
+  const [orderNotes, setOrderNotes] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<"QRIS" | "CASH">(
+    card.hasDynamicQris || card.qrisImageUrl ? "QRIS" : "CASH"
+  );
+  const [submittingOrder, setSubmittingOrder] = useState(false);
+  const [orderError, setOrderError] = useState("");
+
+  useEffect(() => {
+    if (previewMode) return;
+    fetch(`/api/cards/${encodeURIComponent(card.slug)}/track`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "view" }),
+    }).catch(() => {});
+  }, [card.slug, previewMode]);
+
+  useEffect(() => {
+    if (!card.showHours) return;
+    const now = new Date();
+    const days = (card.openDays || "").split(",").map((d) => d.trim());
+    if (!days.includes(String(now.getDay()))) {
+      setIsOpenNow(false);
+      return;
+    }
+    const [oh, om] = (card.openTime || "09:00").split(":").map(Number);
+    const [ch, cm] = (card.closeTime || "21:00").split(":").map(Number);
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+    const openMins = (oh || 0) * 60 + (om || 0);
+    const closeMins = (ch || 0) * 60 + (cm || 0);
+    setIsOpenNow(
+      closeMins >= openMins
+        ? nowMins >= openMins && nowMins <= closeMins
+        : nowMins >= openMins || nowMins <= closeMins
+    );
+  }, [card.showHours, card.openDays, card.openTime, card.closeTime]);
+
+  function trackClick(type: "review" | "whatsapp" | "social" | "maps") {
+    if (previewMode) return;
+    fetch(`/api/cards/${encodeURIComponent(card.slug)}/track`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type }),
+    }).catch(() => {});
+  }
+
+  function copyValue(val: string, key: string) {
+    navigator.clipboard?.writeText(val);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(null), 1800);
+  }
+
+  const normalizedWa = normalizeWhatsApp(card.whatsappNumber);
+  const waUrl = normalizedWa
+    ? `https://wa.me/${normalizedWa}?text=${encodeURIComponent(card.whatsappMessage || "")}`
+    : "";
+
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    card.products.forEach((p) => set.add(p.category || "Umum"));
+    return ["Semua", ...Array.from(set)];
+  }, [card.products]);
+
+  const filteredProducts = useMemo(() => {
+    if (selectedCategory === "Semua") return card.products;
+    return card.products.filter((p) => (p.category || "Umum") === selectedCategory);
+  }, [card.products, selectedCategory]);
+
+  const cartEntries = useMemo(
+    () =>
+      card.products
+        .filter((p) => (cart[p.id] || 0) > 0)
+        .map((p) => ({
+          product: p,
+          quantity: cart[p.id] || 0,
+          subtotal: p.price * (cart[p.id] || 0),
+        })),
+    [card.products, cart]
+  );
+
+  const cartCount = useMemo(
+    () => cartEntries.reduce((sum, e) => sum + e.quantity, 0),
+    [cartEntries]
+  );
+  const cartSubtotal = useMemo(
+    () => cartEntries.reduce((sum, e) => sum + e.subtotal, 0),
+    [cartEntries]
+  );
+  const cartTotals = useMemo(
+    () =>
+      calcTotals(cartSubtotal, {
+        servicePercent: card.serviceChargePercent,
+        taxPercent: card.taxPercent,
+      }),
+    [cartSubtotal, card.serviceChargePercent, card.taxPercent]
+  );
+
+  function updateQty(productId: string, delta: number) {
+    setCart((prev) => {
+      const next = Math.max(0, (prev[productId] || 0) + delta);
+      const copy = { ...prev };
+      if (next === 0) delete copy[productId];
+      else copy[productId] = next;
+      return copy;
+    });
+  }
+
+  async function handleSubmitOrder(e: React.FormEvent) {
+    e.preventDefault();
+    if (previewMode || cartEntries.length === 0) return;
+    setSubmittingOrder(true);
+    setOrderError("");
+    try {
+      const res = await fetch(`/api/cards/${encodeURIComponent(card.slug)}/orders`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customerName: customerName.trim(),
+          customerPhone: customerPhone.trim(),
+          tableNumber: card.enableTableNumber ? tableNumber.trim() : "",
+          notes: orderNotes.trim(),
+          paymentMethod,
+          items: cartEntries.map((entry) => ({
+            productId: entry.product.id,
+            quantity: entry.quantity,
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setOrderError(data.error || "Gagal membuat pesanan");
+        setSubmittingOrder(false);
+        return;
+      }
+      setCart({});
+      setShowCheckout(false);
+      router.push(`/order/${data.order.orderCode}`);
+    } catch {
+      setOrderError("Gagal terhubung ke server");
+      setSubmittingOrder(false);
+    }
+  }
+
+  const visibleBlocks = config.blocks.filter((b) => b.visible);
+  const navLinks = visibleBlocks
+    .filter((b) => ["about", "catalog", "gallery", "blog", "contact"].includes(b.type))
+    .map((b) => ({
+      href: `#${b.type}`,
+      label:
+        b.type === "about"
+          ? "Tentang"
+          : b.type === "catalog"
+            ? "Katalog"
+            : b.type === "gallery"
+              ? "Galeri"
+              : b.type === "blog"
+                ? "Artikel"
+                : "Kontak",
+    }));
+
+  const textMain = isDark ? "text-slate-100" : "text-slate-900";
+  const textMuted = isDark ? "text-slate-400" : "text-slate-600";
+  const cardBg = isDark
+    ? "bg-slate-900/90 border-slate-800 text-slate-100"
+    : "bg-white border-slate-200/80 text-slate-900";
+  const subtleBg = isDark ? "bg-slate-800/80 border-slate-700" : "bg-slate-50 border-slate-200";
+
+  return (
+    <div
+      className={`min-h-screen ${fontClass} ${textMain}`}
+      style={{ backgroundColor: bgColor }}
+    >
+      {/* Top Navbar */}
+      <header
+        className={`sticky top-0 z-30 border-b backdrop-blur ${
+          isDark ? "border-slate-800 bg-slate-950/85" : "border-slate-200/80 bg-white/85"
+        }`}
+      >
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <a href="#" className="flex items-center gap-2.5">
+            {card.logoUrl ? (
+              <img
+                src={card.logoUrl}
+                alt={card.businessName}
+                className="h-9 w-9 rounded-xl object-cover shadow-xs"
+              />
+            ) : (
+              <span
+                className="flex h-9 w-9 items-center justify-center rounded-xl text-white"
+                style={{ backgroundColor: primary }}
+              >
+                <Store className="h-5 w-5" />
+              </span>
+            )}
+            <div className="min-w-0">
+              <div className="truncate text-sm font-extrabold leading-tight">
+                {card.businessName || "Website Usaha"}
+              </div>
+              {card.showHours && isOpenNow !== null && (
+                <div className="flex items-center gap-1 text-[10px] font-bold">
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      isOpenNow ? "bg-emerald-500" : "bg-rose-500"
+                    }`}
+                  />
+                  <span className={isOpenNow ? "text-emerald-600" : "text-rose-500"}>
+                    {isOpenNow ? "Buka" : "Tutup"} • {card.openTime}–{card.closeTime}
+                  </span>
+                </div>
+              )}
+            </div>
+          </a>
+
+          <nav className="hidden items-center gap-5 text-xs font-semibold md:flex">
+            {navLinks.map((n) => (
+              <a
+                key={n.href}
+                href={n.href}
+                className={`${textMuted} transition hover:opacity-100`}
+              >
+                {n.label}
+              </a>
+            ))}
+          </nav>
+
+          {config.navCtaText && (
+            <a
+              href={config.navCtaUrl || "#contact"}
+              style={{ backgroundColor: primary }}
+              className={`shrink-0 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:opacity-90 ${btnRadius}`}
+            >
+              {config.navCtaText}
+            </a>
+          )}
+        </div>
+      </header>
+
+      {/* Optional Promo Strip from Card */}
+      {card.showPromo && (card.promoTitle || card.promoText) && (
+        <div className="border-b border-amber-300 bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-2.5 text-center text-xs font-bold text-white">
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-2">
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>{card.promoTitle}</span>
+            {card.promoText && <span className="font-normal opacity-95">— {card.promoText}</span>}
+            {card.promoCode && (
+              <button
+                type="button"
+                onClick={() => copyValue(card.promoCode, "promo")}
+                className="rounded-md bg-white/20 px-2 py-0.5 font-mono text-[11px] font-extrabold hover:bg-white/30"
+              >
+                {copiedKey === "promo" ? "Disalin ✓" : `Kode: ${card.promoCode}`}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Render Website Blocks */}
+      <main className="pb-20">
+        {visibleBlocks.map((block) => {
+          /* 1. HERO */
+          if (block.type === "hero") {
+            if (block.layout === "overlay" && block.imageUrl) {
+              return (
+                <section
+                  key={block.id}
+                  className="relative overflow-hidden px-4 py-20 text-white sm:py-28"
+                  style={{
+                    backgroundImage: `linear-gradient(rgba(15,23,42,0.68), rgba(15,23,42,0.78)), url(${block.imageUrl})`,
+                    backgroundSize: "cover",
+                    backgroundPosition: "center",
+                  }}
+                >
+                  <div className="mx-auto max-w-3xl text-center">
+                    {block.badge && (
+                      <span className="mb-4 inline-block rounded-full bg-white/15 px-3.5 py-1 text-xs font-bold backdrop-blur">
+                        {block.badge}
+                      </span>
+                    )}
+                    <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl">
+                      {block.title}
+                    </h1>
+                    {block.subtitle && (
+                      <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-slate-200 sm:text-base">
+                        {block.subtitle}
+                      </p>
+                    )}
+                    <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+                      {block.primaryBtnText && (
+                        <a
+                          href={block.primaryBtnUrl || "#catalog"}
+                          style={{ backgroundColor: primary }}
+                          className={`px-6 py-3 text-sm font-bold text-white shadow-md hover:opacity-95 ${btnRadius}`}
+                        >
+                          {block.primaryBtnText}
+                        </a>
+                      )}
+                      {block.secondaryBtnText && (
+                        <a
+                          href={block.secondaryBtnUrl || "#contact"}
+                          className={`border border-white/40 bg-white/10 px-6 py-3 text-sm font-bold text-white backdrop-blur hover:bg-white/20 ${btnRadius}`}
+                        >
+                          {block.secondaryBtnText}
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                </section>
+              );
+            }
+
+            if (block.layout === "split") {
+              return (
+                <section key={block.id} className="mx-auto max-w-5xl px-4 py-12 sm:px-6 sm:py-16">
+                  <div className="grid items-center gap-8 md:grid-cols-2">
+                    <div>
+                      {block.badge && (
+                        <span
+                          className="mb-3 inline-block rounded-full px-3 py-1 text-xs font-bold text-white"
+                          style={{ backgroundColor: primary }}
+                        >
+                          {block.badge}
+                        </span>
+                      )}
+                      <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+                        {block.title}
+                      </h1>
+                      {block.subtitle && (
+                        <p className={`mt-3 text-sm leading-relaxed sm:text-base ${textMuted}`}>
+                          {block.subtitle}
+                        </p>
+                      )}
+                      <div className="mt-6 flex flex-wrap gap-3">
+                        {block.primaryBtnText && (
+                          <a
+                            href={block.primaryBtnUrl || "#catalog"}
+                            style={{ backgroundColor: primary }}
+                            className={`px-5 py-3 text-sm font-bold text-white shadow-sm hover:opacity-95 ${btnRadius}`}
+                          >
+                            {block.primaryBtnText}
+                          </a>
+                        )}
+                        {block.secondaryBtnText && (
+                          <a
+                            href={block.secondaryBtnUrl || "#contact"}
+                            className={`border px-5 py-3 text-sm font-bold ${cardBg} ${btnRadius}`}
+                          >
+                            {block.secondaryBtnText}
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                    <div className={`overflow-hidden rounded-3xl border shadow-md ${cardBg}`}>
+                      {block.imageUrl ? (
+                        <img
+                          src={block.imageUrl}
+                          alt={block.title}
+                          className="h-72 w-full object-cover sm:h-80"
+                        />
+                      ) : (
+                        <div
+                          className="flex h-64 items-center justify-center text-white/90"
+                          style={{ backgroundColor: primary }}
+                        >
+                          <Store className="h-16 w-16 opacity-60" />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </section>
+              );
+            }
+
+            // Center layout
+            return (
+              <section key={block.id} className="mx-auto max-w-4xl px-4 py-14 text-center sm:px-6 sm:py-20">
+                {block.badge && (
+                  <span
+                    className="mb-4 inline-block rounded-full px-3.5 py-1 text-xs font-bold text-white"
+                    style={{ backgroundColor: primary }}
+                  >
+                    {block.badge}
+                  </span>
+                )}
+                <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl">{block.title}</h1>
+                {block.subtitle && (
+                  <p className={`mx-auto mt-4 max-w-2xl text-sm leading-relaxed sm:text-lg ${textMuted}`}>
+                    {block.subtitle}
+                  </p>
+                )}
+                <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+                  {block.primaryBtnText && (
+                    <a
+                      href={block.primaryBtnUrl || "#catalog"}
+                      style={{ backgroundColor: primary }}
+                      className={`px-6 py-3 text-sm font-bold text-white shadow-sm hover:opacity-95 ${btnRadius}`}
+                    >
+                      {block.primaryBtnText}
+                    </a>
+                  )}
+                  {block.secondaryBtnText && (
+                    <a
+                      href={block.secondaryBtnUrl || "#contact"}
+                      className={`border px-6 py-3 text-sm font-bold ${cardBg} ${btnRadius}`}
+                    >
+                      {block.secondaryBtnText}
+                    </a>
+                  )}
+                </div>
+                {block.imageUrl && (
+                  <div className="mt-10 overflow-hidden rounded-3xl border border-slate-200/50 shadow-lg">
+                    <img
+                      src={block.imageUrl}
+                      alt={block.title}
+                      className="max-h-[420px] w-full object-cover"
+                    />
+                  </div>
+                )}
+              </section>
+            );
+          }
+
+          /* 2. ABOUT */
+          if (block.type === "about") {
+            return (
+              <section id="about" key={block.id} className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+                <div
+                  className={`grid items-center gap-8 rounded-3xl border p-6 shadow-xs sm:p-10 md:grid-cols-2 ${cardBg}`}
+                >
+                  <div className={block.imageSide === "left" ? "md:order-2" : ""}>
+                    <h2 className="text-2xl font-extrabold sm:text-3xl">{block.title}</h2>
+                    <p className={`mt-4 whitespace-pre-line text-sm leading-relaxed ${textMuted}`}>
+                      {block.body}
+                    </p>
+                  </div>
+                  <div className={block.imageSide === "left" ? "md:order-1" : ""}>
+                    {block.imageUrl ? (
+                      <img
+                        src={block.imageUrl}
+                        alt={block.title}
+                        className="h-64 w-full rounded-2xl object-cover shadow-sm"
+                      />
+                    ) : (
+                      <div
+                        className={`flex h-56 items-center justify-center rounded-2xl border ${subtleBg}`}
+                      >
+                        <Store className="h-12 w-12 opacity-30" />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </section>
+            );
+          }
+
+          /* 3. FEATURES */
+          if (block.type === "features") {
+            return (
+              <section key={block.id} className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+                <div className="mb-8 text-center">
+                  <h2 className="text-2xl font-extrabold sm:text-3xl">{block.title}</h2>
+                  {block.subtitle && <p className={`mt-1.5 text-sm ${textMuted}`}>{block.subtitle}</p>}
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {block.items.map((item, idx) => (
+                    <div key={idx} className={`rounded-2xl border p-5 shadow-xs ${cardBg}`}>
+                      <div className="mb-3 text-2xl">{item.icon || "⭐"}</div>
+                      <h3 className="text-base font-bold">{item.title}</h3>
+                      <p className={`mt-1.5 text-xs leading-relaxed ${textMuted}`}>{item.desc}</p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            );
+          }
+
+          /* 4. CATALOG & ONLINE ORDERING */
+          if (block.type === "catalog") {
+            return (
+              <section id="catalog" key={block.id} className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+                <div className="mb-6 text-center">
+                  <h2 className="text-2xl font-extrabold sm:text-3xl">
+                    {block.title || card.catalogTitle}
+                  </h2>
+                  {block.subtitle && <p className={`mt-1.5 text-sm ${textMuted}`}>{block.subtitle}</p>}
+                </div>
+
+                {categories.length > 2 && (
+                  <div className="mb-6 flex flex-wrap justify-center gap-2">
+                    {categories.map((cat) => {
+                      const active = selectedCategory === cat;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setSelectedCategory(cat)}
+                          style={active ? { backgroundColor: primary } : undefined}
+                          className={`px-4 py-1.5 text-xs font-bold transition ${btnRadius} ${
+                            active ? "text-white" : `border ${cardBg}`
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {filteredProducts.length === 0 ? (
+                  <div className={`rounded-2xl border p-8 text-center text-sm ${cardBg} ${textMuted}`}>
+                    Belum ada produk/menu di katalog. Tambahkan produk di Dashboard → tab Katalog.
+                  </div>
+                ) : (
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {filteredProducts.map((prod) => (
+                      <div
+                        key={prod.id}
+                        className={`flex flex-col overflow-hidden rounded-2xl border shadow-xs ${cardBg} ${
+                          !prod.isAvailable ? "opacity-60" : ""
+                        }`}
+                      >
+                        <div className="relative h-44 w-full bg-slate-200/40">
+                          {prod.imageUrl ? (
+                            <img
+                              src={prod.imageUrl}
+                              alt={prod.name}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-full items-center justify-center opacity-30">
+                              <ShoppingBag className="h-10 w-10" />
+                            </div>
+                          )}
+                          {prod.isFeatured && (
+                            <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-amber-400 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-950 shadow-xs">
+                              <Sparkles className="h-3 w-3" /> Favorit
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-1 flex-col p-4">
+                          <div className="text-[11px] font-semibold uppercase tracking-wide opacity-60">
+                            {prod.category}
+                          </div>
+                          <h3 className="mt-0.5 text-sm font-extrabold">{prod.name}</h3>
+                          {prod.description && (
+                            <p className={`mt-1 line-clamp-2 flex-1 text-xs ${textMuted}`}>
+                              {prod.description}
+                            </p>
+                          )}
+                          <div className="mt-4 flex items-center justify-between gap-2">
+                            <span className="text-sm font-extrabold" style={{ color: primary }}>
+                              {prod.price > 0 ? formatRupiah(prod.price) : "Hubungi Kami"}
+                            </span>
+                            {!prod.isAvailable ? (
+                              <span className="rounded-md bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                                Habis
+                              </span>
+                            ) : card.enableOrdering && prod.price > 0 ? (
+                              (cart[prod.id] || 0) > 0 ? (
+                                <div className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-1.5 py-1 text-white">
+                                  <button
+                                    type="button"
+                                    onClick={() => updateQty(prod.id, -1)}
+                                    className="rounded p-0.5 hover:bg-white/20"
+                                  >
+                                    <Minus className="h-3.5 w-3.5" />
+                                  </button>
+                                  <span className="min-w-4 text-center text-xs font-bold">
+                                    {cart[prod.id]}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => updateQty(prod.id, 1)}
+                                    className="rounded p-0.5 hover:bg-white/20"
+                                  >
+                                    <Plus className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => updateQty(prod.id, 1)}
+                                  style={{ backgroundColor: primary }}
+                                  className={`inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white hover:opacity-90 ${btnRadius}`}
+                                >
+                                  <Plus className="h-3.5 w-3.5" /> Tambah
+                                </button>
+                              )
+                            ) : (
+                              normalizedWa && (
+                                <a
+                                  href={`https://wa.me/${normalizedWa}?text=${encodeURIComponent(
+                                    `Halo ${card.businessName}, saya tertarik dengan *${prod.name}*`
+                                  )}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className={`inline-flex items-center gap-1 bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 ${btnRadius}`}
+                                >
+                                  <MessageCircle className="h-3.5 w-3.5" /> Pesan
+                                </a>
+                              )
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            );
+          }
+
+          /* 5. GALLERY */
+          if (block.type === "gallery") {
+            return (
+              <section id="gallery" key={block.id} className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+                <div className="mb-8 text-center">
+                  <h2 className="text-2xl font-extrabold sm:text-3xl">{block.title}</h2>
+                  {block.subtitle && <p className={`mt-1.5 text-sm ${textMuted}`}>{block.subtitle}</p>}
+                </div>
+                {block.items.length === 0 ? (
+                  <div className={`rounded-2xl border p-8 text-center text-xs ${cardBg} ${textMuted}`}>
+                    Belum ada foto di galeri.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {block.items.map((g, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => g.imageUrl && setZoomImage(g.imageUrl)}
+                        className={`group overflow-hidden rounded-2xl border text-left ${cardBg}`}
+                      >
+                        <div className="aspect-square w-full overflow-hidden bg-slate-200/40">
+                          {g.imageUrl && (
+                            <img
+                              src={g.imageUrl}
+                              alt={g.caption || "Galeri"}
+                              className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                            />
+                          )}
+                        </div>
+                        {g.caption && (
+                          <div className="p-2.5 text-xs font-medium">{g.caption}</div>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+            );
+          }
+
+          /* 6. TESTIMONIALS & GOOGLE REVIEW */
+          if (block.type === "testimonials") {
+            return (
+              <section key={block.id} className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+                <div className="mb-8 text-center">
+                  <h2 className="text-2xl font-extrabold sm:text-3xl">{block.title}</h2>
+                  {block.subtitle && <p className={`mt-1.5 text-sm ${textMuted}`}>{block.subtitle}</p>}
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {block.items.map((t, idx) => (
+                    <div key={idx} className={`rounded-2xl border p-5 shadow-xs ${cardBg}`}>
+                      <div className="mb-2 flex gap-0.5">
+                        {Array.from({ length: Math.min(5, Math.max(1, t.rating || 5)) }).map((_, i) => (
+                          <Star key={i} className="h-4 w-4 fill-amber-400 text-amber-400" />
+                        ))}
+                      </div>
+                      <p className={`text-xs leading-relaxed ${textMuted}`}>&ldquo;{t.text}&rdquo;</p>
+                      <div className="mt-4">
+                        <div className="text-xs font-extrabold">{t.name}</div>
+                        {t.role && <div className={`text-[11px] ${textMuted}`}>{t.role}</div>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {block.showGoogleReviewBtn && card.googleReviewUrl && (
+                  <div className="mt-7 text-center">
+                    <a
+                      href={card.googleReviewUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => trackClick("review")}
+                      style={{ backgroundColor: primary }}
+                      className={`inline-flex items-center gap-2 px-6 py-3 text-sm font-bold text-white shadow-sm hover:opacity-95 ${btnRadius}`}
+                    >
+                      <Star className="h-4 w-4 fill-amber-300 text-amber-300" />
+                      {card.googleReviewText || "Beri Kami Ulasan di Google"}
+                    </a>
+                  </div>
+                )}
+              </section>
+            );
+          }
+
+          /* 7. BLOG / ARTICLES */
+          if (block.type === "blog") {
+            return (
+              <section id="blog" key={block.id} className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+                <div className="mb-8 text-center">
+                  <h2 className="text-2xl font-extrabold sm:text-3xl">{block.title}</h2>
+                  {block.subtitle && <p className={`mt-1.5 text-sm ${textMuted}`}>{block.subtitle}</p>}
+                </div>
+                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                  {block.posts.map((post) => (
+                    <article
+                      key={post.id}
+                      className={`flex flex-col overflow-hidden rounded-2xl border shadow-xs ${cardBg}`}
+                    >
+                      {post.imageUrl && (
+                        <img
+                          src={post.imageUrl}
+                          alt={post.title}
+                          className="h-40 w-full object-cover"
+                        />
+                      )}
+                      <div className="flex flex-1 flex-col p-5">
+                        {post.date && (
+                          <span className={`text-[11px] font-semibold ${textMuted}`}>{post.date}</span>
+                        )}
+                        <h3 className="mt-1 text-base font-extrabold leading-snug">{post.title}</h3>
+                        <p className={`mt-2 line-clamp-3 flex-1 text-xs leading-relaxed ${textMuted}`}>
+                          {post.excerpt || post.content}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setActivePost(post)}
+                          style={{ color: primary }}
+                          className="mt-4 inline-flex items-center gap-1 text-xs font-bold hover:underline"
+                        >
+                          <BookOpen className="h-3.5 w-3.5" /> Baca Selengkapnya
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            );
+          }
+
+          /* 8. FAQ */
+          if (block.type === "faq") {
+            return (
+              <section key={block.id} className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
+                <h2 className="mb-6 text-center text-2xl font-extrabold sm:text-3xl">{block.title}</h2>
+                <div className="space-y-2.5">
+                  {block.items.map((item, idx) => {
+                    const key = `${block.id}-${idx}`;
+                    const open = openFaq === key;
+                    return (
+                      <div key={key} className={`overflow-hidden rounded-2xl border ${cardBg}`}>
+                        <button
+                          type="button"
+                          onClick={() => setOpenFaq(open ? null : key)}
+                          className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left text-sm font-bold"
+                        >
+                          <span>{item.question}</span>
+                          <ChevronDown
+                            className={`h-4 w-4 shrink-0 transition ${open ? "rotate-180" : ""}`}
+                          />
+                        </button>
+                        {open && (
+                          <div className={`border-t px-5 py-3.5 text-xs leading-relaxed ${textMuted}`}>
+                            {item.answer}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          }
+
+          /* 9. CTA BANNER */
+          if (block.type === "cta") {
+            return (
+              <section key={block.id} className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+                <div
+                  className="rounded-3xl p-8 text-center text-white shadow-md sm:p-12"
+                  style={{ backgroundColor: primary }}
+                >
+                  <h2 className="text-2xl font-extrabold sm:text-3xl">{block.title}</h2>
+                  {block.subtitle && (
+                    <p className="mx-auto mt-2 max-w-xl text-sm opacity-90">{block.subtitle}</p>
+                  )}
+                  {block.buttonText && (
+                    <a
+                      href={block.buttonUrl || waUrl || "#contact"}
+                      className={`mt-6 inline-block bg-white px-6 py-3 text-sm font-extrabold text-slate-900 shadow-sm hover:opacity-95 ${btnRadius}`}
+                    >
+                      {block.buttonText}
+                    </a>
+                  )}
+                </div>
+              </section>
+            );
+          }
+
+          /* 10. CONTACT, WI-FI, PAYMENT & SOCIALS */
+          if (block.type === "contact") {
+            return (
+              <section id="contact" key={block.id} className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+                <div className="mb-8 text-center">
+                  <h2 className="text-2xl font-extrabold sm:text-3xl">{block.title}</h2>
+                  {block.subtitle && <p className={`mt-1.5 text-sm ${textMuted}`}>{block.subtitle}</p>}
+                </div>
+
+                <div className="grid gap-4 md:grid-cols-2">
+                  {/* Left: WA, Maps, Address, Hours */}
+                  <div className={`space-y-4 rounded-2xl border p-5 shadow-xs ${cardBg}`}>
+                    <h3 className="text-sm font-extrabold">Kontak & Lokasi</h3>
+                    <div className="flex flex-wrap gap-2">
+                      {normalizedWa && (
+                        <a
+                          href={waUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => trackClick("whatsapp")}
+                          className={`inline-flex items-center gap-2 bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 ${btnRadius}`}
+                        >
+                          <MessageCircle className="h-4 w-4" /> Chat WhatsApp
+                        </a>
+                      )}
+                      {card.mapsUrl && (
+                        <a
+                          href={card.mapsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => trackClick("maps")}
+                          className={`inline-flex items-center gap-2 border px-4 py-2.5 text-xs font-bold ${subtleBg} ${btnRadius}`}
+                        >
+                          <MapPin className="h-4 w-4 text-red-500" /> Buka Google Maps
+                        </a>
+                      )}
+                    </div>
+                    {card.address && (
+                      <p className={`flex items-start gap-2 text-xs ${textMuted}`}>
+                        <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
+                        <span>{card.address}</span>
+                      </p>
+                    )}
+                    {card.showHours && (
+                      <p className={`flex items-center gap-2 text-xs ${textMuted}`}>
+                        <Clock className="h-4 w-4 shrink-0" />
+                        Jam Operasional: {card.openTime} – {card.closeTime}
+                      </p>
+                    )}
+
+                    {/* Wi-Fi */}
+                    {block.showWifi && card.showWifi && card.wifiSsid && (
+                      <div className={`rounded-xl border p-3.5 ${subtleBg}`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 text-xs font-bold">
+                            <Wifi className="h-4 w-4 text-emerald-600" /> Wi-Fi: {card.wifiSsid}
+                          </div>
+                          <div className="flex gap-1.5">
+                            {card.wifiPassword && (
+                              <button
+                                type="button"
+                                onClick={() => copyValue(card.wifiPassword, "wifi")}
+                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white"
+                              >
+                                {copiedKey === "wifi" ? (
+                                  <>
+                                    <Check className="h-3 w-3" /> Disalin
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="h-3 w-3" /> Salin Pass
+                                  </>
+                                )}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setShowWifiQr(true)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700"
+                            >
+                              <QrCode className="h-3 w-3" /> QR
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Payment */}
+                    {block.showPayment &&
+                      card.showPayment &&
+                      (card.qrisImageUrl || card.bankAccountNumber) && (
+                        <div className={`rounded-xl border p-3.5 ${subtleBg}`}>
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 text-xs font-bold">
+                              <Wallet className="h-4 w-4 text-blue-600" />
+                              {card.bankName || "QRIS & Pembayaran"}
+                            </div>
+                            <div className="flex gap-1.5">
+                              {card.bankAccountNumber && (
+                                <button
+                                  type="button"
+                                  onClick={() => copyValue(card.bankAccountNumber, "bank")}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-white"
+                                >
+                                  {copiedKey === "bank" ? "Disalin ✓" : card.bankAccountNumber}
+                                </button>
+                              )}
+                              {card.qrisImageUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() => setShowQrisModal(true)}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1 text-[11px] font-bold text-white"
+                                >
+                                  <QrCode className="h-3 w-3" /> QRIS
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                  </div>
+
+                  {/* Right: Socials */}
+                  {block.showSocials && card.showSocials && (
+                    <div className={`space-y-3 rounded-2xl border p-5 shadow-xs ${cardBg}`}>
+                      <h3 className="text-sm font-extrabold">Ikuti Kami di Sosial Media</h3>
+                      {card.socials.length === 0 ? (
+                        <p className={`text-xs ${textMuted}`}>Belum ada akun sosial media.</p>
+                      ) : (
+                        <div className="space-y-2">
+                          {card.socials.map((s) => (
+                            <a
+                              key={s.id}
+                              href={s.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={() => trackClick("social")}
+                              className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 transition hover:opacity-90 ${subtleBg}`}
+                            >
+                              <div className="flex items-center gap-3">
+                                <SocialIcon platform={s.platform} size="sm" />
+                                <span className="text-xs font-bold">{s.label}</span>
+                              </div>
+                              <ExternalLink className={`h-4 w-4 ${textMuted}`} />
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </section>
+            );
+          }
+
+          return null;
+        })}
+      </main>
+
+      {/* Footer */}
+      <footer
+        className={`border-t px-4 py-6 text-center text-xs ${
+          isDark ? "border-slate-800 text-slate-400" : "border-slate-200/80 text-slate-500"
+        }`}
+      >
+        <div>© {new Date().getFullYear()} {card.businessName || "Website Resmi"}. All rights reserved.</div>
+        {!card.hideBranding && (
+          <div className="mt-1 text-[11px]">
+            Built with{" "}
+            <a
+              href={process.env.NEXT_PUBLIC_APP_URL || "https://taptic.my.id"}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold hover:underline"
+            >
+              TapTic
+            </a>
+          </div>
+        )}
+      </footer>
+
+      {/* Floating Cart Bar */}
+      {card.enableOrdering && cartCount > 0 && !previewMode && (
+        <div className="fixed inset-x-0 bottom-4 z-30 px-4">
+          <button
+            type="button"
+            onClick={() => setShowCheckout(true)}
+            style={{ backgroundColor: primary }}
+            className={`mx-auto flex w-full max-w-md items-center justify-between px-4 py-3.5 text-white shadow-xl ${btnRadius}`}
+          >
+            <div className="flex items-center gap-2.5">
+              <ShoppingCart className="h-5 w-5" />
+              <div className="text-left">
+                <div className="text-xs font-extrabold">{cartCount} Item di Keranjang</div>
+                <div className="text-[11px] opacity-90">{formatRupiah(cartTotals.total)}</div>
+              </div>
+            </div>
+            <span className="rounded-lg bg-white px-3 py-1.5 text-xs font-extrabold text-slate-900">
+              Pesan Sekarang
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Checkout Modal */}
+      {showCheckout && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/70 p-0 backdrop-blur-xs sm:items-center sm:p-4">
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 text-slate-900 shadow-2xl sm:rounded-3xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base font-extrabold">Konfirmasi Pesanan</h3>
+                <p className="text-xs text-slate-500">{card.businessName}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCheckout(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="my-3 space-y-2 rounded-2xl bg-slate-50 p-3 text-xs">
+              {cartEntries.map((e) => (
+                <div key={e.product.id} className="flex justify-between gap-2">
+                  <span>
+                    <strong>{e.quantity}x</strong> {e.product.name}
+                  </span>
+                  <span className="font-semibold">{formatRupiah(e.subtotal)}</span>
+                </div>
+              ))}
+              {cartTotals.service > 0 && (
+                <div className="flex justify-between text-slate-500">
+                  <span>Biaya Layanan ({card.serviceChargePercent}%)</span>
+                  <span>{formatRupiah(cartTotals.service)}</span>
+                </div>
+              )}
+              {cartTotals.tax > 0 && (
+                <div className="flex justify-between text-slate-500">
+                  <span>Pajak / PPN ({card.taxPercent}%)</span>
+                  <span>{formatRupiah(cartTotals.tax)}</span>
+                </div>
+              )}
+              <div className="flex justify-between border-t border-slate-200 pt-2 text-sm font-extrabold">
+                <span>Total Bayar</span>
+                <span style={{ color: primary }}>{formatRupiah(cartTotals.total)}</span>
+              </div>
+            </div>
+            {orderError && (
+              <div className="mb-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                {orderError}
+              </div>
+            )}
+            <form onSubmit={handleSubmitOrder} className="space-y-3">
+              <input
+                type="text"
+                required
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                placeholder="Nama Pemesan *"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+              {card.enableTableNumber && (
+                <select
+                  value={tableNumber}
+                  onChange={(e) => setTableNumber(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                >
+                  <option value="">Bawa Pulang / Tanpa Meja</option>
+                  {Array.from({ length: Math.min(card.tableCount || 10, 100) }, (_, i) => i + 1).map(
+                    (n) => (
+                      <option key={n} value={String(n)}>
+                        Meja {n}
+                      </option>
+                    )
+                  )}
+                </select>
+              )}
+              <input
+                type="tel"
+                value={customerPhone}
+                onChange={(e) => setCustomerPhone(e.target.value)}
+                placeholder="No. WhatsApp (Opsional)"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+              <input
+                type="text"
+                value={orderNotes}
+                onChange={(e) => setOrderNotes(e.target.value)}
+                placeholder="Catatan Pesanan (Opsional)"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                {(card.hasDynamicQris || card.qrisImageUrl) && (
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod("QRIS")}
+                    className={`rounded-xl border-2 px-3 py-2 text-xs font-bold ${
+                      paymentMethod === "QRIS"
+                        ? "border-blue-600 bg-blue-50 text-blue-800"
+                        : "border-slate-200"
+                    }`}
+                  >
+                    {card.hasDynamicQris ? "QRIS Dinamis" : "QRIS Toko"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod("CASH")}
+                  className={`rounded-xl border-2 px-3 py-2 text-xs font-bold ${
+                    paymentMethod === "CASH"
+                      ? "border-blue-600 bg-blue-50 text-blue-800"
+                      : "border-slate-200"
+                  }`}
+                >
+                  Bayar di Kasir
+                </button>
+              </div>
+              {paymentMethod === "QRIS" && card.enableUniqueCode && (
+                <p className="rounded-xl bg-blue-50 px-3 py-2 text-[11px] text-blue-800">
+                  ℹ️ Pembayaran QRIS ditambah kode unik acak Rp 1–99 untuk verifikasi otomatis kasir.
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={submittingOrder}
+                style={{ backgroundColor: primary }}
+                className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold text-white disabled:opacity-60"
+              >
+                {submittingOrder && <Loader2 className="h-4 w-4 animate-spin" />}
+                Buat Pesanan & Bayar
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Blog Reader Modal */}
+      {activePost && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4 backdrop-blur-xs">
+          <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white p-6 text-slate-900 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                {activePost.date && <p className="text-xs text-slate-400">{activePost.date}</p>}
+                <h3 className="mt-1 text-xl font-extrabold">{activePost.title}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActivePost(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            {activePost.imageUrl && (
+              <img
+                src={activePost.imageUrl}
+                alt={activePost.title}
+                className="mt-4 max-h-64 w-full rounded-2xl object-cover"
+              />
+            )}
+            <div className="mt-4 whitespace-pre-line text-sm leading-relaxed text-slate-700">
+              {activePost.content}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Gallery Lightbox */}
+      {zoomImage && (
+        <div
+          onClick={() => setZoomImage(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4"
+        >
+          <img src={zoomImage} alt="Preview" className="max-h-[88vh] max-w-full rounded-2xl object-contain" />
+        </div>
+      )}
+
+      {/* Wi-Fi QR Modal */}
+      {showWifiQr && (
+        <QrModal
+          title={`Wi-Fi: ${card.wifiSsid}`}
+          subtitle="Scan QR ini menggunakan kamera HP untuk terhubung ke Wi-Fi"
+          value={buildWifiQrPayload(card.wifiSsid, card.wifiPassword, card.wifiSecurity)}
+          onClose={() => setShowWifiQr(false)}
+        />
+      )}
+
+      {/* QRIS Image Modal */}
+      {showQrisModal && card.qrisImageUrl && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 text-slate-900 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold">QRIS {card.businessName}</h3>
+              <button
+                type="button"
+                onClick={() => setShowQrisModal(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <img
+              src={card.qrisImageUrl}
+              alt="QRIS"
+              className="mt-4 max-h-96 w-full rounded-xl object-contain"
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -7,16 +7,27 @@ export async function POST(
 ) {
   const { slug } = await context.params;
   const body = await request.json().catch(() => ({}));
-  const type = body?.type === "review" ? "review" : "view";
+  const type = String(body?.type || "view");
 
-  const card = await prisma.card.findUnique({ where: { slug } });
+  const card = await prisma.card.findFirst({
+    where: {
+      OR: [{ slug }, { customSlug: slug }, { subdomain: slug }],
+    },
+  });
+
   if (!card || card.status !== "ACTIVE") {
     return NextResponse.json({ ok: false }, { status: 404 });
   }
 
+  let data: Record<string, { increment: number }> = { viewsCount: { increment: 1 } };
+  if (type === "review") data = { reviewClicks: { increment: 1 } };
+  else if (type === "whatsapp") data = { whatsappClicks: { increment: 1 } };
+  else if (type === "social") data = { socialClicks: { increment: 1 } };
+  else if (type === "maps") data = { mapsClicks: { increment: 1 } };
+
   await prisma.card.update({
     where: { id: card.id },
-    data: type === "review" ? { reviewClicks: { increment: 1 } } : { viewsCount: { increment: 1 } },
+    data,
   });
 
   return NextResponse.json({ ok: true });

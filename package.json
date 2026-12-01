@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
+    "start": "next start -p 3050",
     "lint": "next lint",
     "db:push": "prisma db push",
     "db:seed": "npx tsx prisma/seed.ts"
@@ -14,6 +14,7 @@
     "@prisma/client": "^6.6.0",
     "bcryptjs": "^3.0.2",
     "jose": "^6.0.10",
+    "jsqr": "^1.4.0",
     "lucide-react": "^0.511.0",
     "next": "^15.3.2",
     "qrcode": "^1.5.4",

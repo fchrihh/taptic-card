@@ -1,6 +1,6 @@
 # TapTic — Web Kartu Pintar Google Review, Wi-Fi, Sosmed & Katalog
 
-Aplikasi full-stack (Next.js App Router + TypeScript + Tailwind CSS + Prisma + SQLite/PostgreSQL) untuk mengelola kartu NFC/QR pintar bisnis dengan alur **Aktivasi Kartu via PIN**, **Panel Super Admin**, **Dashboard Owner**, **Pengaturan Profil**, dan **Halaman Kartu Publik**.
+Aplikasi full-stack (Next.js App Router + TypeScript + Tailwind CSS + Prisma + MySQL) untuk mengelola kartu NFC/QR pintar bisnis dengan alur **Aktivasi Kartu via PIN**, **Panel Super Admin**, **Dashboard Owner**, **Pengaturan Profil**, dan **Halaman Kartu Publik**.
 
 ## Fitur Utama
 
@@ -27,23 +27,24 @@ Aplikasi full-stack (Next.js App Router + TypeScript + Tailwind CSS + Prisma + S
 5. **Halaman Kartu Publik (`/c/<slug>` saat aktif)**
    - Tombol CTA Google Review, Kartu Wi-Fi (1-klik salin password + QR Wi-Fi otomatis), WhatsApp & Maps, Sosmed, dan Katalog Produk/Menu.
 
-## Setup Produksi
+## Setup Produksi (Ubuntu + aaPanel + MySQL)
 
-1. Atur variabel lingkungan di `.env`:
+1. Buat database **MySQL** baru di menu **Databases** aaPanel (catat nama DB, username, dan password).
+2. Salin `.env.example` menjadi `.env` dan sesuaikan isinya:
    ```env
-   DATABASE_URL="file:./dev.db"
+   DATABASE_URL="mysql://USER_DB:PASSWORD_DB@127.0.0.1:3306/NAMA_DB"
    JWT_SECRET="ganti-dengan-string-acak-yang-panjang-dan-aman"
    NEXT_PUBLIC_APP_URL="https://domain-anda.com"
    ADMIN_EMAIL="admin@domain-anda.com"
    ADMIN_USERNAME="admin"
    ADMIN_PASSWORD="password-kuat-anda"
    ```
-2. Jalankan migrasi & inisialisasi Super Admin:
+3. Jalankan migrasi & inisialisasi Super Admin:
    ```bash
    npm install
-   npm run db:push
+   npx prisma db push
    npm run db:seed
    npm run build
    npm start
    ```
-3. Setelah login pertama sebagai Super Admin, pastikan untuk mengubah password dari menu `/profile`.
+4. Setelah login pertama sebagai Super Admin, pastikan untuk mengubah password dari menu `/profile`.

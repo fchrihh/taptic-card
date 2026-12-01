@@ -29,6 +29,8 @@ export default async function AdminPage() {
     activationCode: c.activationCode,
     label: c.label,
     status: c.status,
+    plan: c.plan,
+    planExpiresAt: c.planExpiresAt ? c.planExpiresAt.toISOString() : null,
     businessName: c.businessName,
     viewsCount: c.viewsCount,
     reviewClicks: c.reviewClicks,

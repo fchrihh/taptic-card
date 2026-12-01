@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { AlertCircle, Ban } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { isCardPro, PLAN_LIMITS } from "@/lib/plans";
+import { isValidQrisPayload } from "@/lib/qris";
 import CardActivationForm from "@/components/CardActivationForm";
 import PublicCardView, { PublicCardData } from "@/components/PublicCardView";
 
@@ -15,10 +18,18 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
 
-  const card = await prisma.card.findUnique({
-    where: { slug },
+  const card = await prisma.card.findFirst({
+    where: { OR: [{ slug }, { customSlug: slug }, { subdomain: slug }] },
     select: {
       status: true,
+      plan: true,
+      planExpiresAt: true,
+      slug: true,
+      customSlug: true,
+      subdomain: true,
+      seoTitle: true,
+      seoDescription: true,
+      seoKeywords: true,
       businessName: true,
       tagline: true,
       description: true,
@@ -44,15 +55,28 @@ export async function generateMetadata({
     };
   }
 
+  const isPro = isCardPro(card);
   const businessName = card.businessName.trim() || "Kartu Bisnis";
   const tagline = card.tagline.trim();
-  const title = tagline ? `${businessName} — ${tagline}` : businessName;
-  const description = card.description.trim() || tagline || `Halaman resmi ${businessName}`;
-  const iconUrl = card.logoUrl.trim() || "/favicon-taptic.png";
+  const defaultTitle = tagline ? `${businessName} — ${tagline}` : businessName;
+  const title = isPro && card.seoTitle.trim() ? card.seoTitle.trim() : defaultTitle;
+  const description =
+    isPro && card.seoDescription.trim()
+      ? card.seoDescription.trim()
+      : card.description.trim() || tagline || `Halaman resmi ${businessName}`;
+  const keywords =
+    isPro && card.seoKeywords.trim()
+      ? card.seoKeywords
+          .split(",")
+          .map((k) => k.trim())
+          .filter(Boolean)
+      : undefined;
+  const iconUrl = isPro && card.logoUrl.trim() ? card.logoUrl.trim() : "/favicon-taptic.png";
 
   return {
     title,
     description,
+    ...(keywords ? { keywords } : {}),
     icons: {
       icon: iconUrl,
       shortcut: iconUrl,
@@ -68,13 +92,17 @@ export async function generateMetadata({
 
 export default async function CardSlugPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ meja?: string }>;
 }) {
   const { slug } = await params;
+  const query = await searchParams;
+  const initialTable = (query.meja || "").trim();
 
-  const card = await prisma.card.findUnique({
-    where: { slug },
+  const card = await prisma.card.findFirst({
+    where: { OR: [{ slug }, { customSlug: slug }, { subdomain: slug }] },
     include: {
       socials: { orderBy: { sortOrder: "asc" } },
       products: { orderBy: { sortOrder: "asc" } },
@@ -129,6 +157,22 @@ export default async function CardSlugPage({
     );
   }
 
+  const isPro = isCardPro(card);
+
+  // PRO Feature: Direct 1-Tap Redirect straight to Google Review
+  if (isPro && card.directReviewMode && card.googleReviewUrl.trim()) {
+    await prisma.card
+      .update({
+        where: { id: card.id },
+        data: {
+          viewsCount: { increment: 1 },
+          reviewClicks: { increment: 1 },
+        },
+      })
+      .catch(() => {});
+    redirect(card.googleReviewUrl.trim());
+  }
+
   const publicData: PublicCardData = {
     slug: card.slug,
     businessName: card.businessName,
@@ -136,14 +180,35 @@ export default async function CardSlugPage({
     description: card.description,
     logoUrl: card.logoUrl,
     accentColor: card.accentColor,
-    theme: (card.theme === "dark" || card.theme === "warm" ? card.theme : "clean") as
-      | "clean"
-      | "dark"
-      | "warm",
+    theme: (isPro && (card.theme === "dark" || card.theme === "warm")
+      ? card.theme
+      : "clean") as "clean" | "dark" | "warm",
+    hideBranding: isPro && card.hideBranding,
     showGoogleReview: card.showGoogleReview,
     googleReviewUrl: card.googleReviewUrl,
     googleReviewText: card.googleReviewText,
-    showWifi: card.showWifi,
+    showPromo: isPro && card.showPromo,
+    promoTitle: card.promoTitle,
+    promoText: card.promoText,
+    promoCode: card.promoCode,
+    showHours: isPro && card.showHours,
+    openTime: card.openTime,
+    closeTime: card.closeTime,
+    openDays: card.openDays,
+    showPayment: isPro && card.showPayment,
+    qrisImageUrl: card.qrisImageUrl,
+    hasDynamicQris: isPro && isValidQrisPayload(card.qrisPayload),
+    bankName: card.bankName,
+    bankAccountNumber: card.bankAccountNumber,
+    bankAccountHolder: card.bankAccountHolder,
+    enableOrdering: isPro && card.enableOrdering,
+    enableTableNumber: isPro && card.enableOrdering && card.enableTableNumber,
+    enableUniqueCode: isPro && card.enableOrdering && card.enableUniqueCode,
+    taxPercent: card.taxPercent,
+    serviceChargePercent: card.serviceChargePercent,
+    tableCount: card.tableCount,
+    initialTable,
+    showWifi: isPro && card.showWifi,
     wifiSsid: card.wifiSsid,
     wifiPassword: card.wifiPassword,
     wifiSecurity: card.wifiSecurity,
@@ -155,23 +220,48 @@ export default async function CardSlugPage({
     showSocials: card.showSocials,
     showCatalog: card.showCatalog,
     catalogTitle: card.catalogTitle,
-    socials: card.socials.map((s) => ({
-      id: s.id,
-      platform: s.platform,
-      label: s.label,
-      url: s.url,
-    })),
-    products: card.products.map((p) => ({
-      id: p.id,
-      name: p.name,
-      category: p.category,
-      price: p.price,
-      description: p.description,
-      imageUrl: p.imageUrl,
-      isAvailable: p.isAvailable,
-      isFeatured: p.isFeatured,
-    })),
+    socials: (isPro ? card.socials : card.socials.slice(0, PLAN_LIMITS.BASIC.maxSocials)).map(
+      (s) => ({
+        id: s.id,
+        platform: s.platform,
+        label: s.label,
+        url: s.url,
+      })
+    ),
+    products: (isPro ? card.products : card.products.slice(0, PLAN_LIMITS.BASIC.maxProducts)).map(
+      (p) => ({
+        id: p.id,
+        name: p.name,
+        category: p.category,
+        price: p.price,
+        description: p.description,
+        imageUrl: p.imageUrl,
+        isAvailable: p.isAvailable,
+        isFeatured: p.isFeatured,
+      })
+    ),
   };
 
-  return <PublicCardView card={publicData} />;
+  const jsonLd = isPro
+    ? {
+        "@context": "https://schema.org",
+        "@type": "LocalBusiness",
+        name: card.businessName || "Kartu Bisnis",
+        description: card.seoDescription || card.description || card.tagline,
+        ...(card.address ? { address: card.address } : {}),
+        ...(card.logoUrl ? { image: card.logoUrl } : {}),
+      }
+    : null;
+
+  return (
+    <>
+      {jsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
+      )}
+      <PublicCardView card={publicData} />
+    </>
+  );
 }

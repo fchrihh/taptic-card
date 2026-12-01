@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { KeyRound, Sparkles, CheckCircle2, Loader2, ArrowLeft } from "lucide-react";
+import { Sparkles, CheckCircle2, Loader2, ArrowLeft, Eye, EyeOff } from "lucide-react";
 
 interface CardActivationFormProps {
   initialSlug?: string;
@@ -24,6 +24,7 @@ export default function CardActivationForm({
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [useExisting, setUseExisting] = useState(isLoggedIn);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -219,15 +220,25 @@ export default function CardActivationForm({
                   <label className="mb-1 block text-xs font-medium text-slate-600">
                     Password Baru (min. 6 karakter)
                   </label>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      required
+                      minLength={6}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full rounded-xl border border-slate-300 py-2.5 pl-3.5 pr-10 text-sm outline-none focus:border-blue-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      title={showPassword ? "Sembunyikan password" : "Lihat password"}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
                 </div>
               </div>
             )}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -17,8 +17,14 @@ import {
   Shield,
   CreditCard,
   User,
+  Users,
+  Crown,
+  KeyRound,
+  X,
+  Search,
 } from "lucide-react";
 import QrModal from "./QrModal";
+import { getPlanRemainingDays, isCardPro } from "@/lib/plans";
 
 export interface AdminCardItem {
   id: string;
@@ -26,6 +32,8 @@ export interface AdminCardItem {
   activationCode: string;
   label: string | null;
   status: string;
+  plan: string;
+  planExpiresAt: string | null;
   businessName: string;
   viewsCount: number;
   reviewClicks: number;
@@ -55,6 +63,39 @@ export default function AdminPanel({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [qrCard, setQrCard] = useState<AdminCardItem | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [resetModal, setResetModal] = useState<{
+    name: string;
+    email: string;
+    username: string | null;
+    tempPassword: string;
+  } | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "UNACTIVATED" | "DISABLED">("ALL");
+  const [planFilter, setPlanFilter] = useState<"ALL" | "PRO" | "BASIC">("ALL");
+
+  const filteredCards = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return cards.filter((card) => {
+      if (statusFilter !== "ALL" && card.status !== statusFilter) return false;
+      const pro = isCardPro(card);
+      if (planFilter === "PRO" && !pro) return false;
+      if (planFilter === "BASIC" && pro) return false;
+
+      if (!q) return true;
+      return (
+        card.slug.toLowerCase().includes(q) ||
+        (card.label || "").toLowerCase().includes(q) ||
+        card.activationCode.toLowerCase().includes(q) ||
+        card.businessName.toLowerCase().includes(q) ||
+        (card.owner?.name || "").toLowerCase().includes(q) ||
+        (card.owner?.email || "").toLowerCase().includes(q) ||
+        (card.owner?.phone || "").toLowerCase().includes(q)
+      );
+    });
+  }, [cards, searchQuery, statusFilter, planFilter]);
+
+  const hasActiveFilter =
+    searchQuery.trim() !== "" || statusFilter !== "ALL" || planFilter !== "ALL";
 
   const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
 
@@ -108,6 +149,56 @@ export default function AdminPanel({
       if (res.ok) {
         const data = await res.json();
         setCards((prev) => prev.map((c) => (c.id === card.id ? { ...c, ...data.card } : c)));
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handlePlanChange(
+    card: AdminCardItem,
+    planAction: "pro_30d" | "pro_1y" | "pro_lifetime" | "basic"
+  ) {
+    setBusyId(card.id);
+    try {
+      const res = await fetch(`/api/admin/cards/${card.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ planAction }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCards((prev) => prev.map((c) => (c.id === card.id ? { ...c, ...data.card } : c)));
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleResetOwnerPassword(card: AdminCardItem) {
+    if (!card.owner) return;
+    if (
+      !confirm(
+        `Reset password akun owner "${card.owner.name}" (${card.owner.email})? Password sementara baru akan dibuat.`
+      )
+    ) {
+      return;
+    }
+    setBusyId(card.id);
+    try {
+      const res = await fetch(`/api/admin/users/${card.owner.id}/reset-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setResetModal({
+          name: data.user.name,
+          email: data.user.email,
+          username: data.user.username,
+          tempPassword: data.tempPassword,
+        });
       }
     } finally {
       setBusyId(null);
@@ -185,6 +276,13 @@ export default function AdminPanel({
 
           <div className="flex items-center gap-2">
             <Link
+              href="/admin/users"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 sm:text-sm"
+            >
+              <Users className="h-4 w-4" />
+              Kelola User
+            </Link>
+            <Link
               href="/dashboard"
               className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 sm:text-sm"
             >
@@ -209,24 +307,54 @@ export default function AdminPanel({
       </header>
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 pt-6 sm:px-6">
-        {/* Stats */}
+        {/* Stats (Clickable quick filters) */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+          <button
+            type="button"
+            onClick={() => setStatusFilter("ALL")}
+            className={`rounded-2xl border bg-white p-4 text-left shadow-xs transition hover:border-slate-300 ${
+              statusFilter === "ALL" ? "border-blue-500 ring-2 ring-blue-500/20" : "border-slate-200"
+            }`}
+          >
             <p className="text-xs font-medium text-slate-500">Total Kartu</p>
             <p className="mt-1 text-2xl font-extrabold text-slate-900">{totalCards}</p>
-          </div>
-          <div className="rounded-2xl border border-amber-200 bg-amber-50/50 p-4 shadow-xs">
+          </button>
+          <button
+            type="button"
+            onClick={() => setStatusFilter("UNACTIVATED")}
+            className={`rounded-2xl border bg-amber-50/50 p-4 text-left shadow-xs transition hover:border-amber-300 ${
+              statusFilter === "UNACTIVATED"
+                ? "border-amber-500 ring-2 ring-amber-500/20"
+                : "border-amber-200"
+            }`}
+          >
             <p className="text-xs font-medium text-amber-700">Belum Aktif (Stok)</p>
             <p className="mt-1 text-2xl font-extrabold text-amber-800">{unactivatedCount}</p>
-          </div>
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 shadow-xs">
+          </button>
+          <button
+            type="button"
+            onClick={() => setStatusFilter("ACTIVE")}
+            className={`rounded-2xl border bg-emerald-50/50 p-4 text-left shadow-xs transition hover:border-emerald-300 ${
+              statusFilter === "ACTIVE"
+                ? "border-emerald-500 ring-2 ring-emerald-500/20"
+                : "border-emerald-200"
+            }`}
+          >
             <p className="text-xs font-medium text-emerald-700">Sudah Aktif</p>
             <p className="mt-1 text-2xl font-extrabold text-emerald-800">{activeCount}</p>
-          </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+          </button>
+          <button
+            type="button"
+            onClick={() => setStatusFilter("DISABLED")}
+            className={`rounded-2xl border bg-white p-4 text-left shadow-xs transition hover:border-slate-300 ${
+              statusFilter === "DISABLED"
+                ? "border-slate-500 ring-2 ring-slate-500/20"
+                : "border-slate-200"
+            }`}
+          >
             <p className="text-xs font-medium text-slate-500">Dinonaktifkan</p>
             <p className="mt-1 text-2xl font-extrabold text-slate-700">{disabledCount}</p>
-          </div>
+          </button>
         </div>
 
         {/* Batch Generate Form */}
@@ -299,12 +427,73 @@ export default function AdminPanel({
 
         {/* Cards List */}
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-          <div className="border-b border-slate-200 px-5 py-4">
-            <h2 className="text-base font-bold text-slate-900">Daftar Semua Kartu</h2>
-            <p className="text-xs text-slate-500">
-              Salin URL untuk ditulis ke tag NFC, cetak QR Code, dan sertakan PIN Aktivasi di paket
-              owner.
-            </p>
+          <div className="space-y-3 border-b border-slate-200 px-5 py-4">
+            <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  Daftar Semua Kartu ({filteredCards.length}
+                  {hasActiveFilter ? ` dari ${cards.length}` : ""})
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Salin URL untuk ditulis ke tag NFC, cetak QR Code, dan sertakan PIN Aktivasi di
+                  paket owner.
+                </p>
+              </div>
+              {hasActiveFilter && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setStatusFilter("ALL");
+                    setPlanFilter("ALL");
+                  }}
+                  className="self-start rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 sm:self-auto"
+                >
+                  Reset Filter
+                </button>
+              )}
+            </div>
+
+            {/* Search & Filter Bar */}
+            <div className="grid gap-2.5 sm:grid-cols-12">
+              <div className="relative sm:col-span-6">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari kode kartu, batch, PIN, nama usaha, owner, atau email..."
+                  className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-sm outline-none focus:border-blue-500"
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <select
+                  value={statusFilter}
+                  onChange={(e) =>
+                    setStatusFilter(
+                      e.target.value as "ALL" | "ACTIVE" | "UNACTIVATED" | "DISABLED"
+                    )
+                  }
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500"
+                >
+                  <option value="ALL">Semua Status</option>
+                  <option value="ACTIVE">Sudah Aktif</option>
+                  <option value="UNACTIVATED">Belum Aktif (Stok)</option>
+                  <option value="DISABLED">Dinonaktifkan</option>
+                </select>
+              </div>
+              <div className="sm:col-span-3">
+                <select
+                  value={planFilter}
+                  onChange={(e) => setPlanFilter(e.target.value as "ALL" | "PRO" | "BASIC")}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500"
+                >
+                  <option value="ALL">Semua Paket</option>
+                  <option value="PRO">Paket PRO</option>
+                  <option value="BASIC">Paket BASIC</option>
+                </select>
+              </div>
+            </div>
           </div>
 
           <div className="overflow-x-auto">
@@ -314,13 +503,14 @@ export default function AdminPanel({
                   <th className="px-4 py-3">Kartu & URL NFC</th>
                   <th className="px-4 py-3">PIN Aktivasi</th>
                   <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Paket (Basic / Pro)</th>
                   <th className="px-4 py-3">Pemilik / Usaha</th>
                   <th className="px-4 py-3">Statistik</th>
                   <th className="px-4 py-3 text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {cards.map((card) => {
+                {filteredCards.map((card) => {
                   const fullUrl = `${origin}/c/${card.slug}`;
                   return (
                     <tr key={card.id} className="hover:bg-slate-50/70">
@@ -396,6 +586,65 @@ export default function AdminPanel({
                       </td>
 
                       <td className="px-4 py-3.5">
+                        {(() => {
+                          const pro = isCardPro(card);
+                          const days = getPlanRemainingDays(card.planExpiresAt);
+                          return (
+                            <div className="space-y-1.5">
+                              <div>
+                                {pro ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">
+                                    <Crown className="h-3 w-3" />
+                                    PRO {days !== null ? `• ${days}h` : "• Lifetime"}
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+                                    BASIC
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex flex-wrap gap-1">
+                                <button
+                                  type="button"
+                                  disabled={busyId === card.id}
+                                  onClick={() => handlePlanChange(card, "pro_30d")}
+                                  className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-40"
+                                >
+                                  +30h
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyId === card.id}
+                                  onClick={() => handlePlanChange(card, "pro_1y")}
+                                  className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-40"
+                                >
+                                  +1th
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyId === card.id}
+                                  onClick={() => handlePlanChange(card, "pro_lifetime")}
+                                  className="rounded border border-purple-200 bg-purple-50 px-1.5 py-0.5 text-[10px] font-semibold text-purple-800 hover:bg-purple-100 disabled:opacity-40"
+                                >
+                                  Lifetime
+                                </button>
+                                {pro && (
+                                  <button
+                                    type="button"
+                                    disabled={busyId === card.id}
+                                    onClick={() => handlePlanChange(card, "basic")}
+                                    className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                                  >
+                                    Basic
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })()}
+                      </td>
+
+                      <td className="px-4 py-3.5">
                         {card.owner ? (
                           <div>
                             <div className="font-semibold text-slate-900">
@@ -436,6 +685,17 @@ export default function AdminPanel({
                               <Power className="h-4 w-4" />
                             </button>
                           )}
+                          {card.owner && (
+                            <button
+                              type="button"
+                              disabled={busyId === card.id}
+                              onClick={() => handleResetOwnerPassword(card)}
+                              title="Reset password akun owner"
+                              className="rounded-lg p-1.5 text-slate-500 hover:bg-blue-50 hover:text-blue-600 disabled:opacity-40"
+                            >
+                              <KeyRound className="h-4 w-4" />
+                            </button>
+                          )}
                           <button
                             type="button"
                             disabled={busyId === card.id}
@@ -459,6 +719,13 @@ export default function AdminPanel({
                     </tr>
                   );
                 })}
+                {filteredCards.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-400">
+                      Tidak ada kartu yang cocok dengan pencarian/filter Anda.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -472,6 +739,68 @@ export default function AdminPanel({
           value={`${origin}/c/${qrCard.slug}`}
           onClose={() => setQrCard(null)}
         />
+      )}
+
+      {resetModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Password Owner Direset</h3>
+                <p className="text-xs text-slate-500">
+                  Kirim info login sementara ini ke owner via WhatsApp.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setResetModal(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="my-4 space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 font-mono text-xs text-slate-800">
+              <div>
+                <span className="text-slate-500">Nama:</span> {resetModal.name}
+              </div>
+              <div>
+                <span className="text-slate-500">Email:</span> <strong>{resetModal.email}</strong>
+              </div>
+              {resetModal.username && (
+                <div>
+                  <span className="text-slate-500">Username:</span>{" "}
+                  <strong>{resetModal.username}</strong>
+                </div>
+              )}
+              <div>
+                <span className="text-slate-500">Password Baru:</span>{" "}
+                <strong className="text-blue-700">{resetModal.tempPassword}</strong>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                const text = `Halo ${resetModal.name}, berikut akses login TapTic Anda:\n• Email: ${resetModal.email}${
+                  resetModal.username ? `\n• Username: ${resetModal.username}` : ""
+                }\n• Password sementara: ${resetModal.tempPassword}\n\nSilakan login di ${origin}/login lalu ubah password di menu Profil.`;
+                copyText(text, "reset-msg");
+              }}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+            >
+              {copiedId === "reset-msg" ? (
+                <>
+                  <Check className="h-4 w-4" /> Pesan Disalin!
+                </>
+              ) : (
+                <>
+                  <Copy className="h-4 w-4" /> Salin Pesan untuk WA Owner
+                </>
+              )}
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

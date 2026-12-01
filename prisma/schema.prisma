@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "mysql"
   url      = env("DATABASE_URL")
 }
 
@@ -23,10 +23,22 @@ model User {
 model Card {
   id             String    @id @default(cuid())
   slug           String    @unique
+  customSlug     String?   @unique @db.VarChar(50)
+  subdomain      String?   @unique @db.VarChar(50)
   activationCode String
   label          String?
   status         String    @default("UNACTIVATED") // "UNACTIVATED" | "ACTIVE" | "DISABLED"
   activatedAt    DateTime?
+
+  // Monetization / Freemium Plan
+  plan          String    @default("BASIC") // "BASIC" | "PRO"
+  planExpiresAt DateTime?
+  hideBranding  Boolean   @default(false)
+
+  // SEO Web (PRO)
+  seoTitle       String @default("") @db.VarChar(120)
+  seoDescription String @default("") @db.VarChar(300)
+  seoKeywords    String @default("") @db.VarChar(250)
 
   ownerId String?
   owner   User?   @relation(fields: [ownerId], references: [id], onDelete: SetNull)
@@ -34,17 +46,54 @@ model Card {
   // Business Profile & Branding
   businessName String @default("")
   tagline      String @default("")
-  description  String @default("")
-  logoUrl      String @default("")
+  description  String @default("") @db.VarChar(500)
+  logoUrl      String @default("") @db.VarChar(300)
   accentColor  String @default("#2563eb")
   theme        String @default("clean") // "clean" | "dark" | "warm"
 
-  // Google Review
+  // Google Review & Direct Redirect (PRO)
   showGoogleReview Boolean @default(true)
-  googleReviewUrl  String  @default("")
+  directReviewMode Boolean @default(false)
+  googleReviewUrl  String  @default("") @db.VarChar(500)
   googleReviewText String  @default("Beri Ulasan Bintang 5 di Google")
 
-  // Wi-Fi
+  // Promo Banner / Voucher (PRO)
+  showPromo  Boolean @default(false)
+  promoTitle String  @default("") @db.VarChar(120)
+  promoText  String  @default("") @db.VarChar(300)
+  promoCode  String  @default("") @db.VarChar(50)
+
+  // Operating Hours (PRO)
+  showHours Boolean @default(false)
+  openTime  String  @default("09:00") @db.VarChar(10)
+  closeTime String  @default("21:00") @db.VarChar(10)
+  openDays  String  @default("1,2,3,4,5,6,0") @db.VarChar(30) // 0=Min..6=Sab
+
+  // QRIS & Bank Payment + Dynamic QRIS (PRO)
+  showPayment       Boolean @default(false)
+  qrisImageUrl      String  @default("") @db.VarChar(300)
+  qrisPayload       String  @default("") @db.VarChar(600)
+  bankName          String  @default("") @db.VarChar(80)
+  bankAccountNumber String  @default("") @db.VarChar(60)
+  bankAccountHolder String  @default("") @db.VarChar(100)
+
+  // Online Catalog Ordering & Table Number (PRO)
+  enableOrdering    Boolean @default(false)
+  enableTableNumber Boolean @default(false)
+  enableUniqueCode  Boolean @default(true)
+  tableCount        Int     @default(10)
+
+  // POS / Kasir Settings (PRO)
+  taxPercent           Int    @default(0)
+  serviceChargePercent Int    @default(0)
+  receiptFooter        String @default("Terima kasih sudah berkunjung!") @db.VarChar(200)
+  receiptPaperWidth    Int    @default(58)
+
+  // Visual Website / Landing Page Builder (PRO)
+  enableWebsite Boolean @default(false)
+  websiteConfig String? @db.LongText
+
+  // Wi-Fi (PRO)
   showWifi     Boolean @default(false)
   wifiSsid     String  @default("")
   wifiPassword String  @default("")
@@ -53,21 +102,25 @@ model Card {
   // Contact & Location
   showContact     Boolean @default(true)
   whatsappNumber  String  @default("")
-  whatsappMessage String  @default("Halo, saya ingin bertanya tentang layanan/produk Anda.")
-  address         String  @default("")
-  mapsUrl         String  @default("")
+  whatsappMessage String  @default("Halo, saya ingin bertanya tentang layanan/produk Anda.") @db.VarChar(300)
+  address         String  @default("") @db.VarChar(300)
+  mapsUrl         String  @default("") @db.VarChar(400)
 
   // Section Toggles
   showSocials  Boolean @default(true)
   showCatalog  Boolean @default(true)
   catalogTitle String  @default("Katalog Produk & Menu")
 
-  // Simple Stats
-  viewsCount   Int @default(0)
-  reviewClicks Int @default(0)
+  // Detailed Analytics (PRO)
+  viewsCount     Int @default(0)
+  reviewClicks   Int @default(0)
+  whatsappClicks Int @default(0)
+  socialClicks   Int @default(0)
+  mapsClicks     Int @default(0)
 
   socials  SocialLink[]
   products ProductItem[]
+  orders   Order[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -79,7 +132,7 @@ model SocialLink {
   card      Card   @relation(fields: [cardId], references: [id], onDelete: Cascade)
   platform  String
   label     String
-  url       String
+  url       String @db.VarChar(500)
   sortOrder Int    @default(0)
 }
 
@@ -90,9 +143,50 @@ model ProductItem {
   name        String
   category    String  @default("Umum")
   price       Int     @default(0)
-  description String  @default("")
-  imageUrl    String  @default("")
+  description String  @default("") @db.VarChar(500)
+  imageUrl    String  @default("") @db.VarChar(500)
   isAvailable Boolean @default(true)
   isFeatured  Boolean @default(false)
   sortOrder   Int     @default(0)
+}
+
+model Order {
+  id             String      @id @default(cuid())
+  orderCode      String      @unique @db.VarChar(24)
+  cardId         String
+  card           Card        @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  source         String      @default("ONLINE") @db.VarChar(10) // "ONLINE" | "POS"
+  orderType      String      @default("DINE_IN") @db.VarChar(12) // "DINE_IN" | "TAKEAWAY"
+  customerName   String      @db.VarChar(100)
+  customerPhone  String      @default("") @db.VarChar(30)
+  tableNumber    String      @default("") @db.VarChar(30)
+  notes          String      @default("") @db.VarChar(300)
+  cashierName    String      @default("") @db.VarChar(100)
+  paymentMethod  String      @default("QRIS") @db.VarChar(20) // "QRIS" | "CASH" | "TRANSFER" | "CARD"
+  uniqueCode     Int         @default(0)
+  subtotal       Int         @default(0)
+  discountAmount Int         @default(0)
+  serviceAmount  Int         @default(0)
+  taxAmount      Int         @default(0)
+  totalAmount    Int
+  cashReceived   Int         @default(0)
+  changeAmount   Int         @default(0)
+  status         String      @default("PENDING_PAYMENT") @db.VarChar(30)
+  paidAt         DateTime?
+  items          OrderItem[]
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@index([cardId, createdAt])
+  @@index([cardId, status])
+}
+
+model OrderItem {
+  id          String @id @default(cuid())
+  orderId     String
+  order       Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productName String @db.VarChar(150)
+  price       Int
+  quantity    Int
+  subtotal    Int
 }
