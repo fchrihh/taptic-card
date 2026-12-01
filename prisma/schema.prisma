@@ -159,6 +159,7 @@ model Order {
   orderType      String      @default("DINE_IN") @db.VarChar(12) // "DINE_IN" | "TAKEAWAY"
   customerName   String      @db.VarChar(100)
   customerPhone  String      @default("") @db.VarChar(30)
+  customerEmail  String      @default("") @db.VarChar(255)
   tableNumber    String      @default("") @db.VarChar(30)
   notes          String      @default("") @db.VarChar(300)
   cashierName    String      @default("") @db.VarChar(100)

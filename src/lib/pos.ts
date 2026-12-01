@@ -93,6 +93,7 @@ export interface PosOrder {
   orderType: string;
   customerName: string;
   customerPhone: string;
+  customerEmail?: string;
   tableNumber: string;
   notes: string;
   cashierName: string;
@@ -138,6 +139,7 @@ export interface CreateOrderPayload {
   customItems: { name: string; price: number; quantity: number }[];
   customerName: string;
   customerPhone: string;
+  customerEmail?: string;
   tableNumber: string;
   orderType: "DINE_IN" | "TAKEAWAY";
   notes: string;

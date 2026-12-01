@@ -12,6 +12,8 @@ import {
   CheckCircle2,
   Printer,
   MessageCircle,
+  Mail,
+  Send,
 } from "lucide-react";
 import { generateDynamicQris, isValidQrisPayload } from "@/lib/qris";
 import {
@@ -261,13 +263,42 @@ export function PaidModal({
   closeLabel?: string;
 }) {
   const wa = normalizeWhatsApp(order.customerPhone);
+  const [emailInput, setEmailInput] = useState(order.customerEmail || "");
+  const [sendingEmail, setSendingEmail] = useState(false);
+  const [emailStatus, setEmailStatus] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  async function handleSendEmail(e: React.FormEvent) {
+    e.preventDefault();
+    const target = emailInput.trim();
+    if (!target) return;
+    setSendingEmail(true);
+    setEmailStatus(null);
+    try {
+      const res = await fetch(`/api/owner/cards/${card.id}/pos/orders/${order.id}/send-receipt`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: target }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setEmailStatus({ type: "err", text: data.error || "Gagal mengirim email struk" });
+      } else {
+        setEmailStatus({ type: "ok", text: `Struk terkirim ke ${data.email || target}` });
+      }
+    } catch {
+      setEmailStatus({ type: "err", text: "Gagal terhubung ke server" });
+    } finally {
+      setSendingEmail(false);
+    }
+  }
+
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/70 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-sm rounded-3xl bg-white p-6 text-center text-slate-900 shadow-2xl">
+      <div className="max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-3xl bg-white p-6 text-center text-slate-900 shadow-2xl">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
           <CheckCircle2 className="h-8 w-8" />
         </div>
-        <h3 className="mt-3 text-lg font-extrabold">Pesanan Berhasil Dicatat</h3>
+        <h3 className="mt-3 text-lg font-extrabold">Struk Pesanan</h3>
         <p className="font-mono text-sm font-bold text-slate-500">{order.orderCode}</p>
         <div className="mt-3 text-3xl font-extrabold">{rp(order.totalAmount)}</div>
         <div className="text-xs text-slate-500">
@@ -287,7 +318,49 @@ export function PaidModal({
           </div>
         )}
 
-        <div className="mt-5 flex flex-col gap-2">
+        {/* Send Receipt via Email */}
+        <form
+          onSubmit={handleSendEmail}
+          className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-3 text-left"
+        >
+          <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-700">
+            <Mail className="h-3.5 w-3.5 text-blue-600" />
+            Kirim Struk ke Email / Gmail
+          </label>
+          <div className="flex gap-1.5">
+            <input
+              type="email"
+              required
+              value={emailInput}
+              onChange={(e) => setEmailInput(e.target.value)}
+              placeholder="pelanggan@gmail.com"
+              className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500"
+            />
+            <button
+              type="submit"
+              disabled={sendingEmail || !emailInput.trim()}
+              className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-blue-600 px-3 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-50"
+            >
+              {sendingEmail ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Send className="h-3.5 w-3.5" />
+              )}
+              Kirim
+            </button>
+          </div>
+          {emailStatus && (
+            <p
+              className={`mt-1.5 text-[11px] font-semibold ${
+                emailStatus.type === "ok" ? "text-emerald-700" : "text-red-600"
+              }`}
+            >
+              {emailStatus.text}
+            </p>
+          )}
+        </form>
+
+        <div className="mt-4 flex flex-col gap-2">
           <button
             type="button"
             onClick={() => printReceipt(order, card)}

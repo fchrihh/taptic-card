@@ -12,6 +12,7 @@ import {
   Bell,
   XCircle,
   Printer,
+  Mail,
   MessageCircle,
   Loader2,
   Inbox,
@@ -28,6 +29,7 @@ import {
 } from "@/lib/pos";
 import { normalizeWhatsApp } from "@/lib/utils";
 import { PaidModal, PosPayModal } from "./PosPayModal";
+import { useConfirmDialog } from "@/components/ConfirmModal";
 
 type PatchPayload = { status?: string; paymentMethod?: string; cashReceived?: number };
 
@@ -71,6 +73,7 @@ export default function PosOrdersBoard({
   onRefresh: () => void;
   onUpdate: (orderId: string, patch: PatchPayload) => Promise<PosOrder | null>;
 }) {
+  const { askConfirm, confirmModalElement } = useConfirmDialog();
   const [now, setNow] = useState(() => Date.now());
   const [search, setSearch] = useState("");
   const [source, setSource] = useState<"ALL" | "ONLINE" | "POS">("ALL");
@@ -262,6 +265,14 @@ export default function PosOrdersBoard({
           >
             <Printer className="h-4 w-4" />
           </button>
+          <button
+            type="button"
+            onClick={() => setPaidOrder(order)}
+            title="Kirim struk via Email / WhatsApp"
+            className="rounded-xl border border-blue-200 p-2.5 text-blue-600 hover:bg-blue-50"
+          >
+            <Mail className="h-4 w-4" />
+          </button>
           {wa && (
             <a
               href={`https://wa.me/${wa}?text=${encodeURIComponent(
@@ -281,9 +292,16 @@ export default function PosOrdersBoard({
             <button
               type="button"
               disabled={busy}
-              onClick={() => {
-                if (confirm(`Batalkan pesanan ${order.orderCode}?`)) move(order, "CANCELLED");
-              }}
+              onClick={() =>
+                askConfirm({
+                  title: "Batalkan Pesanan?",
+                  description: `Pesanan ${order.orderCode} atas nama ${order.customerName} (${rp(order.totalAmount)}) akan dibatalkan.`,
+                  confirmLabel: "Ya, Batalkan",
+                  variant: "danger",
+                  icon: "danger",
+                  onConfirm: () => move(order, "CANCELLED"),
+                })
+              }
               title="Batalkan pesanan"
               className="rounded-xl border border-red-200 p-2.5 text-red-500 hover:bg-red-50 disabled:opacity-50"
             >
@@ -347,7 +365,7 @@ export default function PosOrdersBoard({
       </div>
 
       {view === "active" ? (
-        <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-3">
+        <div className="flex min-h-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto p-3">
           {COLUMNS.map((col) => {
             const list = filtered
               .filter((o) => o.status === col.status)
@@ -355,7 +373,7 @@ export default function PosOrdersBoard({
             return (
               <div
                 key={col.status}
-                className={`flex min-w-[300px] flex-1 flex-col overflow-hidden rounded-2xl border ${col.body}`}
+                className={`flex min-w-[85vw] shrink-0 snap-center flex-col overflow-hidden rounded-2xl border sm:min-w-[300px] sm:flex-1 ${col.body}`}
               >
                 <div className={`flex items-center justify-between px-3.5 py-2.5 text-sm font-extrabold ${col.head}`}>
                   <span>{col.title}</span>
@@ -408,6 +426,8 @@ export default function PosOrdersBoard({
       )}
 
       {paidOrder && <PaidModal order={paidOrder} card={card} onClose={() => setPaidOrder(null)} />}
+
+      {confirmModalElement}
     </div>
   );
 }

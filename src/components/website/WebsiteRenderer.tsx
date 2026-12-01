@@ -28,9 +28,11 @@ import {
 import type { PublicCardData } from "@/components/PublicCardView";
 import type { BlogPostItem, WebsiteConfig } from "@/lib/website";
 import { THEME_PRESETS } from "@/lib/website";
-import { buildWifiQrPayload, formatRupiah, normalizeWhatsApp } from "@/lib/utils";
+import { buildWifiQrPayload, formatRupiah, getAppBaseUrl, normalizeWhatsApp } from "@/lib/utils";
 import { calcTotals } from "@/lib/pos";
+import { saveRecentOrder } from "@/lib/recent-orders";
 import QrModal from "@/components/QrModal";
+import RecentOrderBanner from "@/components/RecentOrderBanner";
 import SocialIcon from "@/components/SocialIcon";
 
 export default function WebsiteRenderer({
@@ -76,6 +78,8 @@ export default function WebsiteRenderer({
   const [showCheckout, setShowCheckout] = useState(false);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+  const [customerEmail, setCustomerEmail] = useState("");
+  const [orderType, setOrderType] = useState<"DINE_IN" | "TAKEAWAY">("DINE_IN");
   const [tableNumber, setTableNumber] = useState(card.initialTable || "");
   const [orderNotes, setOrderNotes] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<"QRIS" | "CASH">(
@@ -195,7 +199,10 @@ export default function WebsiteRenderer({
         body: JSON.stringify({
           customerName: customerName.trim(),
           customerPhone: customerPhone.trim(),
-          tableNumber: card.enableTableNumber ? tableNumber.trim() : "",
+          customerEmail: customerEmail.trim(),
+          orderType,
+          tableNumber:
+            card.enableTableNumber && orderType === "DINE_IN" ? tableNumber.trim() : "",
           notes: orderNotes.trim(),
           paymentMethod,
           items: cartEntries.map((entry) => ({
@@ -210,6 +217,12 @@ export default function WebsiteRenderer({
         setSubmittingOrder(false);
         return;
       }
+      saveRecentOrder({
+        orderCode: data.order.orderCode,
+        slug: card.slug,
+        businessName: card.businessName,
+        totalAmount: data.order.totalAmount,
+      });
       setCart({});
       setShowCheckout(false);
       router.push(`/order/${data.order.orderCode}`);
@@ -312,6 +325,12 @@ export default function WebsiteRenderer({
           )}
         </div>
       </header>
+
+      {!previewMode && (
+        <div className="mx-auto max-w-5xl px-4 pt-3 sm:px-6">
+          <RecentOrderBanner slug={card.slug} />
+        </div>
+      )}
 
       {/* Optional Promo Strip from Card */}
       {card.showPromo && (card.promoTitle || card.promoText) && (
@@ -1046,7 +1065,7 @@ export default function WebsiteRenderer({
           <div className="mt-1 text-[11px]">
             Built with{" "}
             <a
-              href={process.env.NEXT_PUBLIC_APP_URL || "https://taptic.my.id"}
+              href={getAppBaseUrl()}
               target="_blank"
               rel="noopener noreferrer"
               className="font-bold hover:underline"
@@ -1137,13 +1156,39 @@ export default function WebsiteRenderer({
                 placeholder="Nama Pemesan *"
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
-              {card.enableTableNumber && (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setOrderType("DINE_IN")}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl border-2 px-3 py-2 text-xs font-bold ${
+                    orderType === "DINE_IN"
+                      ? "border-blue-600 bg-blue-50 text-blue-700"
+                      : "border-slate-200 text-slate-600"
+                  }`}
+                >
+                  <Utensils className="h-3.5 w-3.5" />
+                  Makan di Tempat
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOrderType("TAKEAWAY")}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl border-2 px-3 py-2 text-xs font-bold ${
+                    orderType === "TAKEAWAY"
+                      ? "border-blue-600 bg-blue-50 text-blue-700"
+                      : "border-slate-200 text-slate-600"
+                  }`}
+                >
+                  <ShoppingBag className="h-3.5 w-3.5" />
+                  Bawa Pulang
+                </button>
+              </div>
+              {card.enableTableNumber && orderType === "DINE_IN" && (
                 <select
                   value={tableNumber}
                   onChange={(e) => setTableNumber(e.target.value)}
                   className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                 >
-                  <option value="">Bawa Pulang / Tanpa Meja</option>
+                  <option value="">Pilih Meja (Opsional)</option>
                   {Array.from({ length: Math.min(card.tableCount || 10, 100) }, (_, i) => i + 1).map(
                     (n) => (
                       <option key={n} value={String(n)}>
@@ -1158,6 +1203,13 @@ export default function WebsiteRenderer({
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}
                 placeholder="No. WhatsApp (Opsional)"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+              <input
+                type="email"
+                value={customerEmail}
+                onChange={(e) => setCustomerEmail(e.target.value)}
+                placeholder="Email untuk Struk Digital (Opsional)"
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
               <input

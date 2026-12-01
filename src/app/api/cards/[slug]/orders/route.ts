@@ -4,11 +4,14 @@ import { prisma } from "@/lib/prisma";
 import { isCardPro } from "@/lib/plans";
 import { calcTotals } from "@/lib/pos";
 import { generateOrderCode } from "@/lib/utils";
+import { isEmailConfigured, isValidEmail, sendReceiptEmail } from "@/lib/email";
 import crypto from "crypto";
 
 const createOrderSchema = z.object({
   customerName: z.string().min(2, "Nama pemesan wajib diisi").max(100),
   customerPhone: z.string().max(30).optional().default(""),
+  customerEmail: z.string().max(255).optional().default(""),
+  orderType: z.enum(["DINE_IN", "TAKEAWAY"]).optional(),
   tableNumber: z.string().max(30).optional().default(""),
   notes: z.string().max(300).optional().default(""),
   paymentMethod: z.enum(["QRIS", "CASH"]).default("QRIS"),
@@ -43,6 +46,7 @@ export async function POST(
       },
       include: {
         products: true,
+        owner: { select: { email: true } },
       },
     });
 
@@ -130,16 +134,20 @@ export async function POST(
       totalAmount += uniqueCode;
     }
 
-    const tableNumber = card.enableTableNumber ? parsed.data.tableNumber.trim() : "";
+    const rawTable = card.enableTableNumber ? parsed.data.tableNumber.trim() : "";
+    const orderType = parsed.data.orderType || (rawTable ? "DINE_IN" : "TAKEAWAY");
+    const tableNumber = orderType === "DINE_IN" ? rawTable : "";
+    const customerEmail = parsed.data.customerEmail.trim().toLowerCase();
 
     const order = await prisma.order.create({
       data: {
         orderCode,
         cardId: card.id,
         source: "ONLINE",
-        orderType: tableNumber ? "DINE_IN" : "TAKEAWAY",
+        orderType,
         customerName: parsed.data.customerName.trim(),
         customerPhone: parsed.data.customerPhone.trim(),
+        customerEmail: isValidEmail(customerEmail) ? customerEmail : "",
         tableNumber,
         notes: parsed.data.notes.trim(),
         paymentMethod: parsed.data.paymentMethod,
@@ -157,6 +165,44 @@ export async function POST(
         items: true,
       },
     });
+
+    // Automatically email digital receipt ONLY when the customer explicitly provides a valid email
+    if (isValidEmail(customerEmail) && isEmailConfigured()) {
+      sendReceiptEmail(customerEmail, {
+        orderCode: order.orderCode,
+        businessName: card.businessName,
+        subdomain: card.subdomain || card.customSlug || "",
+        replyTo: card.owner?.email || "",
+        address: card.address,
+        whatsappNumber: card.whatsappNumber,
+        logoUrl: card.logoUrl,
+        receiptFooter: card.receiptFooter,
+        hideBranding: card.hideBranding,
+        customerName: order.customerName,
+        orderType: order.orderType,
+        tableNumber: order.tableNumber,
+        notes: order.notes,
+        cashierName: "",
+        paymentMethod: order.paymentMethod,
+        subtotal: order.subtotal,
+        discountAmount: order.discountAmount,
+        serviceAmount: order.serviceAmount,
+        taxAmount: order.taxAmount,
+        uniqueCode: order.uniqueCode,
+        totalAmount: order.totalAmount,
+        cashReceived: 0,
+        changeAmount: 0,
+        createdAt: order.createdAt,
+        items: order.items.map((it) => ({
+          productName: it.productName,
+          price: it.price,
+          quantity: it.quantity,
+          subtotal: it.subtotal,
+        })),
+      }).catch((err) => {
+        console.error("Auto customer email receipt error:", err);
+      });
+    }
 
     return NextResponse.json({ order }, { status: 201 });
   } catch (error) {

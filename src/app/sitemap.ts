@@ -1,11 +1,12 @@
 import type { MetadataRoute } from "next";
 import { prisma } from "@/lib/prisma";
 import { isCardPro } from "@/lib/plans";
+import { getAppBaseUrl } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://taptic.my.id").replace(/\/$/, "");
+  const baseUrl = getAppBaseUrl();
 
   const entries: MetadataRoute.Sitemap = [
     {

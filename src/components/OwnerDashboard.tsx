@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import jsQR from "jsqr";
 import QrModal from "./QrModal";
+import { useConfirmDialog } from "./ConfirmModal";
 import SocialIcon from "./SocialIcon";
 import OwnerOrdersTab from "./OwnerOrdersTab";
 import { isValidQrisPayload } from "@/lib/qris";
@@ -163,6 +164,7 @@ export default function OwnerDashboard({
   justActivatedSlug?: string;
 }) {
   const router = useRouter();
+  const { askConfirm, confirmModalElement } = useConfirmDialog();
   const [cards, setCards] = useState<OwnerCardData[]>(initialCards);
   const defaultIdx = justActivatedSlug
     ? Math.max(0, initialCards.findIndex((c) => c.slug === justActivatedSlug))
@@ -339,10 +341,20 @@ export default function OwnerDashboard({
     }
   }
 
-  async function handleLogout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login");
-    router.refresh();
+  function handleLogout() {
+    askConfirm({
+      title: "Keluar dari Akun?",
+      description:
+        "Anda akan keluar dari Dashboard Owner. Pastikan semua perubahan data usaha sudah disimpan sebelum keluar.",
+      confirmLabel: "Ya, Keluar",
+      variant: "warning",
+      icon: "logout",
+      onConfirm: async () => {
+        await fetch("/api/auth/logout", { method: "POST" });
+        router.push("/login");
+        router.refresh();
+      },
+    });
   }
 
   if (!current) {
@@ -384,6 +396,7 @@ export default function OwnerDashboard({
             </button>
           </div>
         </div>
+        {confirmModalElement}
       </div>
     );
   }
@@ -428,23 +441,23 @@ export default function OwnerDashboard({
     <div className="min-h-screen bg-slate-50 pb-24">
       {/* Header */}
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
+        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-2.5 sm:gap-3">
             <Link href="/" className="shrink-0">
               <img
                 src="/logo-taptic.png"
                 alt="TapTic Card"
-                className="h-9 w-auto object-contain sm:h-10"
+                className="h-8 w-auto object-contain sm:h-10"
               />
             </Link>
-            <div className="border-l border-slate-200 pl-3">
+            <div className="border-l border-slate-200 pl-2.5 sm:pl-3">
               <h1 className="text-sm font-bold text-slate-900 sm:text-base">
                 Dashboard Owner
               </h1>
-              <p className="text-xs text-slate-500">Halo, {userName}</p>
+              <p className="text-[11px] text-slate-500 sm:text-xs">Halo, {userName}</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             {userRole === "ADMIN" && (
               <Link
                 href="/admin"
@@ -568,7 +581,7 @@ export default function OwnerDashboard({
 
           {/* Detailed Analytics Row (PRO) */}
           {isPro && (
-            <div className="mt-4 grid grid-cols-5 gap-2 border-t border-slate-100 pt-3 text-center">
+            <div className="mt-4 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3 text-center sm:grid-cols-5">
               <div className="rounded-xl bg-slate-50 px-2 py-2">
                 <div className="text-[10px] font-medium text-slate-500">Tap</div>
                 <div className="text-sm font-extrabold text-slate-900">{current.viewsCount}</div>
@@ -750,7 +763,17 @@ export default function OwnerDashboard({
                   {current.logoUrl && (
                     <button
                       type="button"
-                      onClick={() => updateCurrent({ logoUrl: "" })}
+                      onClick={() =>
+                        askConfirm({
+                          title: "Hapus Logo Usaha?",
+                          description:
+                            "Logo usaha akan dihapus dari halaman kartu dan website Anda setelah Anda menekan Simpan Perubahan.",
+                          confirmLabel: "Ya, Hapus Logo",
+                          variant: "danger",
+                          icon: "trash",
+                          onConfirm: () => updateCurrent({ logoUrl: "" }),
+                        })
+                      }
                       className="ml-2 text-xs text-red-600 hover:underline"
                     >
                       Hapus Logo
@@ -1357,7 +1380,17 @@ export default function OwnerDashboard({
                         {current.qrisImageUrl && (
                           <button
                             type="button"
-                            onClick={() => updateCurrent({ qrisImageUrl: "" })}
+                            onClick={() =>
+                              askConfirm({
+                                title: "Hapus Foto QRIS?",
+                                description:
+                                  "Foto QRIS dan data QRIS Dinamis akan dihapus setelah Anda menekan Simpan Perubahan.",
+                                confirmLabel: "Ya, Hapus QRIS",
+                                variant: "danger",
+                                icon: "trash",
+                                onConfirm: () => updateCurrent({ qrisImageUrl: "", qrisPayload: "" }),
+                              })
+                            }
                             className="ml-2 text-xs text-red-600 hover:underline"
                           >
                             Hapus QRIS
@@ -1705,10 +1738,19 @@ export default function OwnerDashboard({
                           {/* Delete button */}
                           <button
                             type="button"
-                            onClick={() => {
-                              const next = current.socials.filter((_, i) => i !== idx);
-                              updateCurrent({ socials: next });
-                            }}
+                            onClick={() =>
+                              askConfirm({
+                                title: "Hapus Akun Sosial Media?",
+                                description: `Tautan ${cfg.name}${item.label ? ` (${item.label})` : ""} akan dihapus dari daftar sosial media Anda.`,
+                                confirmLabel: "Ya, Hapus",
+                                variant: "danger",
+                                icon: "trash",
+                                onConfirm: () => {
+                                  const next = current.socials.filter((_, i) => i !== idx);
+                                  updateCurrent({ socials: next });
+                                },
+                              })
+                            }
                             title="Hapus akun ini"
                             className="flex items-center justify-center rounded-lg border border-red-200 bg-white p-2 text-red-600 hover:bg-red-50"
                           >
@@ -1987,10 +2029,20 @@ export default function OwnerDashboard({
 
                       <button
                         type="button"
-                        onClick={() => {
-                          const next = current.products.filter((_, i) => i !== idx);
-                          updateCurrent({ products: next });
-                        }}
+                        onClick={() =>
+                          askConfirm({
+                            title: "Hapus Produk dari Katalog?",
+                            description: `Produk "${prod.name || "Tanpa Nama"}" akan dihapus dari katalog menu & Kasir POS Anda.`,
+                            confirmLabel: "Ya, Hapus Produk",
+                            variant: "danger",
+                            icon: "trash",
+                            onConfirm: () => {
+                              const next = current.products.filter((_, i) => i !== idx);
+                              updateCurrent({ products: next });
+                            },
+                          })
+                        }
+                        title="Hapus produk"
                         className="rounded-lg p-1.5 text-red-500 hover:bg-red-50"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -2195,6 +2247,8 @@ export default function OwnerDashboard({
           onClose={() => setTableQrNumber(null)}
         />
       )}
+
+      {confirmModalElement}
     </div>
   );
 }

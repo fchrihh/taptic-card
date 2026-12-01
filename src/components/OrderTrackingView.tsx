@@ -11,6 +11,7 @@ import {
   Download,
   RefreshCw,
   Utensils,
+  ShoppingBag,
   MessageCircle,
   XCircle,
   ArrowLeft,
@@ -18,10 +19,12 @@ import {
   Sparkles,
 } from "lucide-react";
 import { formatRupiah, normalizeWhatsApp } from "@/lib/utils";
+import { removeRecentOrder, saveRecentOrder } from "@/lib/recent-orders";
 
 export interface TrackedOrder {
   id: string;
   orderCode: string;
+  orderType?: string;
   customerName: string;
   customerPhone: string;
   tableNumber: string;
@@ -96,10 +99,19 @@ export default function OrderTrackingView({
   );
 
   useEffect(() => {
-    if (order.status === "COMPLETED" || order.status === "CANCELLED") return;
+    if (order.status === "COMPLETED" || order.status === "CANCELLED") {
+      removeRecentOrder(order.orderCode);
+      return;
+    }
+    saveRecentOrder({
+      orderCode: order.orderCode,
+      slug: order.card.slug,
+      businessName: order.card.businessName,
+      totalAmount: order.totalAmount,
+    });
     const timer = setInterval(() => refreshOrder(true), 5000);
     return () => clearInterval(timer);
-  }, [order.status, refreshOrder]);
+  }, [order.status, order.orderCode, order.card.slug, order.card.businessName, order.totalAmount, refreshOrder]);
 
   useEffect(() => {
     if (!dynamicQris) {
@@ -156,13 +168,18 @@ export default function OrderTrackingView({
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-xs text-slate-500">{order.card.businessName}</p>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <h1 className="font-mono text-lg font-extrabold text-slate-900">
                   {order.orderCode}
                 </h1>
-                {order.tableNumber && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-bold text-white">
-                    <Utensils className="h-3 w-3" /> Meja {order.tableNumber}
+                {order.orderType === "TAKEAWAY" ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+                    <ShoppingBag className="h-3 w-3" /> Bawa Pulang
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-700">
+                    <Utensils className="h-3 w-3" />{" "}
+                    {order.tableNumber ? `Meja ${order.tableNumber}` : "Makan di Tempat"}
                   </span>
                 )}
               </div>

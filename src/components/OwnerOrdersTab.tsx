@@ -16,6 +16,7 @@ import {
   ClipboardList,
 } from "lucide-react";
 import { formatRupiah, normalizeWhatsApp } from "@/lib/utils";
+import { useConfirmDialog } from "./ConfirmModal";
 
 export interface OrderRecord {
   id: string;
@@ -77,6 +78,7 @@ export default function OwnerOrdersTab({
   businessName: string;
   onPendingCountChange?: (count: number) => void;
 }) {
+  const { askConfirm, confirmModalElement } = useConfirmDialog();
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -379,11 +381,16 @@ export default function OwnerOrdersTab({
                     <button
                       type="button"
                       disabled={busyId === order.id}
-                      onClick={() => {
-                        if (confirm(`Batalkan pesanan ${order.orderCode}?`)) {
-                          updateStatus(order.id, "CANCELLED");
-                        }
-                      }}
+                      onClick={() =>
+                        askConfirm({
+                          title: "Batalkan Pesanan?",
+                          description: `Pesanan ${order.orderCode} atas nama ${order.customerName} (${formatRupiah(order.totalAmount)}) akan dibatalkan dan tidak bisa dikembalikan.`,
+                          confirmLabel: "Ya, Batalkan Pesanan",
+                          variant: "danger",
+                          icon: "danger",
+                          onConfirm: () => updateStatus(order.id, "CANCELLED"),
+                        })
+                      }
                       className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
                     >
                       <XCircle className="h-3.5 w-3.5" /> Batalkan
@@ -395,6 +402,8 @@ export default function OwnerOrdersTab({
           })}
         </div>
       )}
+
+      {confirmModalElement}
     </div>
   );
 }

@@ -19,6 +19,7 @@ import {
   LogOut,
   Users,
 } from "lucide-react";
+import { useConfirmDialog } from "./ConfirmModal";
 
 export interface AdminUserItem {
   id: string;
@@ -41,6 +42,7 @@ export default function AdminUsersPanel({
   adminName: string;
 }) {
   const router = useRouter();
+  const { askConfirm, confirmModalElement } = useConfirmDialog();
   const [users, setUsers] = useState<AdminUserItem[]>(initialUsers);
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<AdminUserItem | null>(null);
@@ -137,68 +139,79 @@ export default function AdminUsersPanel({
     }
   }
 
-  async function handleDelete(u: AdminUserItem) {
-    if (
-      !confirm(
-        `Hapus akun "${u.name}" (${u.email})? Kartu yang sebelumnya tertaut ke akun ini akan tetap ada namun tidak lagi terhubung ke user ini.`
-      )
-    ) {
-      return;
-    }
-    setBusyId(u.id);
-    try {
-      const res = await fetch(`/api/admin/users/${u.id}`, { method: "DELETE" });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.error || "Gagal menghapus user");
-        return;
-      }
-      setUsers((prev) => prev.filter((item) => item.id !== u.id));
-      setToast(`Akun ${u.email} berhasil dihapus.`);
-      setTimeout(() => setToast(""), 3500);
-    } finally {
-      setBusyId(null);
-    }
+  function handleDelete(u: AdminUserItem) {
+    askConfirm({
+      title: "Hapus Permanen Akun User?",
+      description: `Akun "${u.name}" (${u.email}) akan dihapus permanen. Kartu yang sebelumnya tertaut ke akun ini akan tetap ada namun tidak lagi terhubung ke user ini.`,
+      confirmLabel: "Ya, Hapus Akun",
+      variant: "danger",
+      icon: "trash",
+      onConfirm: async () => {
+        setBusyId(u.id);
+        try {
+          const res = await fetch(`/api/admin/users/${u.id}`, { method: "DELETE" });
+          const data = await res.json();
+          if (!res.ok) {
+            setError(data.error || "Gagal menghapus user");
+            return;
+          }
+          setUsers((prev) => prev.filter((item) => item.id !== u.id));
+          setToast(`Akun ${u.email} berhasil dihapus.`);
+          setTimeout(() => setToast(""), 3500);
+        } finally {
+          setBusyId(null);
+        }
+      },
+    });
   }
 
-  async function handleLogout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login");
-    router.refresh();
+  function handleLogout() {
+    askConfirm({
+      title: "Keluar dari Akun?",
+      description: "Anda akan keluar dari panel Super Admin dan perlu login kembali untuk mengaksesnya.",
+      confirmLabel: "Ya, Keluar",
+      variant: "warning",
+      icon: "logout",
+      onConfirm: async () => {
+        await fetch("/api/auth/logout", { method: "POST" });
+        router.push("/login");
+        router.refresh();
+      },
+    });
   }
 
   return (
     <div className="min-h-screen bg-slate-50 pb-16">
       {/* Navbar */}
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-3">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-2.5 sm:gap-3">
             <Link href="/admin" className="shrink-0">
               <img
                 src="/logo-taptic.png"
                 alt="TapTic Card"
-                className="h-9 w-auto object-contain sm:h-10"
+                className="h-8 w-auto object-contain sm:h-10"
               />
             </Link>
-            <div className="border-l border-slate-200 pl-3">
+            <div className="border-l border-slate-200 pl-2.5 sm:pl-3">
               <h1 className="text-sm font-bold text-slate-900 sm:text-base">Kelola User</h1>
-              <p className="text-xs text-slate-500">Super Admin • {adminName}</p>
+              <p className="text-[11px] text-slate-500 sm:text-xs">Super Admin • {adminName}</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <Link
               href="/admin"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 sm:text-sm"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 sm:px-3 sm:text-sm"
             >
-              <ArrowLeft className="h-4 w-4" />
-              Kelola Kartu
+              <ArrowLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              Kartu
             </Link>
             <button
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200 sm:text-sm"
+              className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200 sm:px-3 sm:text-sm"
             >
-              <LogOut className="h-4 w-4" />
+              <LogOut className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
               Keluar
             </button>
           </div>
@@ -243,7 +256,59 @@ export default function AdminUsersPanel({
 
         {/* Users Table */}
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-          <div className="overflow-x-auto">
+          {/* Mobile Cards */}
+          <div className="divide-y divide-slate-100 md:hidden">
+            {filtered.map((u) => (
+              <div key={u.id} className="space-y-2.5 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-bold text-slate-900">{u.name}</div>
+                    <div className="font-mono text-xs text-slate-600">{u.email}</div>
+                  </div>
+                  {u.role === "ADMIN" ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white">
+                      <Shield className="h-2.5 w-2.5" /> ADMIN
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-800">
+                      <User className="h-2.5 w-2.5" /> OWNER
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+                  <span>Username: {u.username ? `@${u.username}` : "-"}</span>
+                  <span>WA: {u.phone || "-"}</span>
+                  <span className="font-semibold text-slate-700">{u.cardsCount} kartu</span>
+                </div>
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => openEdit(u)}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700"
+                  >
+                    <Pencil className="h-3.5 w-3.5" /> Edit / Ganti Password
+                  </button>
+                  {u.id !== currentAdminId && (
+                    <button
+                      type="button"
+                      disabled={busyId === u.id}
+                      onClick={() => handleDelete(u)}
+                      className="rounded-xl border border-red-200 p-2 text-red-600"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+            {filtered.length === 0 && (
+              <div className="px-4 py-8 text-center text-sm text-slate-400">
+                Tidak ada user yang cocok.
+              </div>
+            )}
+          </div>
+
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
@@ -450,6 +515,8 @@ export default function AdminUsersPanel({
           </div>
         </div>
       )}
+
+      {confirmModalElement}
     </div>
   );
 }

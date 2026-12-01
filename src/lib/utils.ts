@@ -27,6 +27,17 @@ export function generateOrderCode(): string {
   return code;
 }
 
+export function getAppBaseUrl(): string {
+  let raw = (process.env.NEXT_PUBLIC_APP_URL || "https://taptic.my.id")
+    .trim()
+    .replace(/\/+$/, "");
+  if (!raw) return "https://taptic.my.id";
+  // Fix common protocol typos like "https//domain" or "https:/domain"
+  raw = raw.replace(/^(https?):?\/+/i, "$1://");
+  if (/^https?:\/\//i.test(raw)) return raw;
+  return `https://${raw.replace(/^\/+/, "")}`;
+}
+
 export function formatRupiah(amount: number): string {
   return new Intl.NumberFormat("id-ID", {
     style: "currency",

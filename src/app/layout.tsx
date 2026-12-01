@@ -1,16 +1,23 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { getAppBaseUrl } from "@/lib/utils";
 import "./globals.css";
 
-const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://taptic.my.id").replace(/\/$/, "");
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 5,
+};
+
+const appUrl = getAppBaseUrl();
 
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl),
   title: {
-    default: "TapTic — Kartu Google Review NFC & QR, Menu Digital & Wi-Fi UMKM",
+    default: "TapTic — Satu Tap, Bisnis Lebih Pintar",
     template: "%s",
   },
   description:
-    "Platform kartu pintar NFC & QR untuk Google Review, Wi-Fi otomatis, sosial media, katalog pemesanan QRIS dinamis, dan link bisnis UMKM, kafe & toko.",
+    "TapTic menghubungkan kartu pintar NFC & QR dengan Google Review, Wi-Fi instan, Katalog QRIS Dinamis, Kasir POS, dan Website Usaha dalam satu tap.",
   keywords: [
     "kartu google review",
     "kartu nfc google review",
@@ -29,15 +36,19 @@ export const metadata: Metadata = {
     locale: "id_ID",
     url: appUrl,
     siteName: "TapTic",
-    title: "TapTic — Kartu Google Review NFC & Hub Bisnis Pintar",
+    title: "TapTic — Satu Tap, Bisnis Lebih Pintar",
     description:
-      "Satu kartu pintar NFC & QR untuk Google Review, Wi-Fi, Sosmed, dan Katalog Pemesanan QRIS Dinamis.",
+      "Hubungkan kartu pintar NFC & QR ke Google Review, Wi-Fi, Katalog QRIS Dinamis, Kasir POS, dan Website Usaha.",
     images: ["/logo-taptic.png"],
   },
   icons: {
-    icon: "/favicon-taptic.png",
-    shortcut: "/favicon-taptic.png",
-    apple: "/favicon-taptic.png",
+    icon: [
+      { url: "/icon-48.png", sizes: "48x48", type: "image/png" },
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/favicon-taptic.png", sizes: "512x512", type: "image/png" },
+    ],
+    shortcut: "/icon-48.png",
+    apple: [{ url: "/icon-192.png", sizes: "192x192", type: "image/png" }],
   },
 };
 
@@ -48,7 +59,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="id">
-      <body className="min-h-screen bg-slate-50 text-slate-900">{children}</body>
+      <body className="min-h-screen overflow-x-hidden bg-slate-50 text-slate-900">{children}</body>
     </html>
   );
 }

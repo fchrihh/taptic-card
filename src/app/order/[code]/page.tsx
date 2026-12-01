@@ -65,6 +65,7 @@ export default async function OrderStatusPage({
       initialOrder={{
         id: order.id,
         orderCode: order.orderCode,
+        orderType: order.orderType,
         customerName: order.customerName,
         customerPhone: order.customerPhone,
         tableNumber: order.tableNumber,

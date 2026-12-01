@@ -24,6 +24,7 @@ import {
   Search,
 } from "lucide-react";
 import QrModal from "./QrModal";
+import { useConfirmDialog } from "./ConfirmModal";
 import { getPlanRemainingDays, isCardPro } from "@/lib/plans";
 
 export interface AdminCardItem {
@@ -54,6 +55,7 @@ export default function AdminPanel({
   adminName: string;
 }) {
   const router = useRouter();
+  const { askConfirm, confirmModalElement } = useConfirmDialog();
   const [cards, setCards] = useState<AdminCardItem[]>(initialCards);
   const [count, setCount] = useState(1);
   const [label, setLabel] = useState("");
@@ -136,8 +138,7 @@ export default function AdminPanel({
     }
   }
 
-  async function handleToggleStatus(card: AdminCardItem) {
-    if (card.status === "UNACTIVATED") return;
+  async function executeToggleStatus(card: AdminCardItem) {
     setBusyId(card.id);
     const nextStatus = card.status === "ACTIVE" ? "DISABLED" : "ACTIVE";
     try {
@@ -155,7 +156,23 @@ export default function AdminPanel({
     }
   }
 
-  async function handlePlanChange(
+  async function handleToggleStatus(card: AdminCardItem) {
+    if (card.status === "UNACTIVATED") return;
+    if (card.status === "ACTIVE") {
+      askConfirm({
+        title: "Nonaktifkan Kartu?",
+        description: `Kartu "${card.slug}"${card.businessName ? ` (${card.businessName})` : ""} akan dinonaktifkan sementara sehingga tidak bisa diakses oleh pelanggan.`,
+        confirmLabel: "Ya, Nonaktifkan",
+        variant: "warning",
+        icon: "danger",
+        onConfirm: () => executeToggleStatus(card),
+      });
+      return;
+    }
+    await executeToggleStatus(card);
+  }
+
+  async function executePlanChange(
     card: AdminCardItem,
     planAction: "pro_30d" | "pro_1y" | "pro_lifetime" | "basic"
   ) {
@@ -175,77 +192,117 @@ export default function AdminPanel({
     }
   }
 
-  async function handleResetOwnerPassword(card: AdminCardItem) {
+  async function handlePlanChange(
+    card: AdminCardItem,
+    planAction: "pro_30d" | "pro_1y" | "pro_lifetime" | "basic"
+  ) {
+    if (planAction === "basic") {
+      askConfirm({
+        title: "Turunkan ke Paket BASIC?",
+        description: `Paket PRO untuk kartu "${card.slug}" akan dicabut dan fitur PRO (Website, Kasir POS, QRIS Dinamis, dll.) akan nonaktif.`,
+        confirmLabel: "Ya, Turunkan ke BASIC",
+        variant: "warning",
+        icon: "danger",
+        onConfirm: () => executePlanChange(card, planAction),
+      });
+      return;
+    }
+    await executePlanChange(card, planAction);
+  }
+
+  function handleResetOwnerPassword(card: AdminCardItem) {
     if (!card.owner) return;
-    if (
-      !confirm(
-        `Reset password akun owner "${card.owner.name}" (${card.owner.email})? Password sementara baru akan dibuat.`
-      )
-    ) {
-      return;
-    }
-    setBusyId(card.id);
-    try {
-      const res = await fetch(`/api/admin/users/${card.owner.id}/reset-password`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setResetModal({
-          name: data.user.name,
-          email: data.user.email,
-          username: data.user.username,
-          tempPassword: data.tempPassword,
-        });
-      }
-    } finally {
-      setBusyId(null);
-    }
+    const owner = card.owner;
+    askConfirm({
+      title: "Reset Password Owner?",
+      description: `Password akun "${owner.name}" (${owner.email}) akan diganti dengan password sementara baru. Owner tidak bisa login dengan password lamanya.`,
+      confirmLabel: "Ya, Reset Password",
+      variant: "warning",
+      icon: "danger",
+      onConfirm: async () => {
+        setBusyId(card.id);
+        try {
+          const res = await fetch(`/api/admin/users/${owner.id}/reset-password`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({}),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            setResetModal({
+              name: data.user.name,
+              email: data.user.email,
+              username: data.user.username,
+              tempPassword: data.tempPassword,
+            });
+          }
+        } finally {
+          setBusyId(null);
+        }
+      },
+    });
   }
 
-  async function handleReset(card: AdminCardItem) {
-    if (
-      !confirm(
-        `Reset kartu "${card.slug}"? Data owner & isi kartu akan dihapus dan PIN aktivasi baru akan dibuat.`
-      )
-    ) {
-      return;
-    }
-    setBusyId(card.id);
-    try {
-      const res = await fetch(`/api/admin/cards/${card.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "reset" }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setCards((prev) => prev.map((c) => (c.id === card.id ? { ...c, ...data.card } : c)));
-      }
-    } finally {
-      setBusyId(null);
-    }
+  function handleReset(card: AdminCardItem) {
+    askConfirm({
+      title: "Reset Kartu ke Belum Aktif?",
+      description: `PERINGATAN FATAL: Semua isi kartu "${card.slug}" (profil, produk, sosmed, website) akan dikosongkan, tautan owner dilepas, dan PIN aktivasi baru akan dibuat.`,
+      confirmLabel: "Ya, Reset Kartu",
+      variant: "danger",
+      icon: "danger",
+      onConfirm: async () => {
+        setBusyId(card.id);
+        try {
+          const res = await fetch(`/api/admin/cards/${card.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "reset" }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            setCards((prev) => prev.map((c) => (c.id === card.id ? { ...c, ...data.card } : c)));
+          }
+        } finally {
+          setBusyId(null);
+        }
+      },
+    });
   }
 
-  async function handleDelete(card: AdminCardItem) {
-    if (!confirm(`Hapus permanen kartu "${card.slug}"?`)) return;
-    setBusyId(card.id);
-    try {
-      const res = await fetch(`/api/admin/cards/${card.id}`, { method: "DELETE" });
-      if (res.ok) {
-        setCards((prev) => prev.filter((c) => c.id !== card.id));
-      }
-    } finally {
-      setBusyId(null);
-    }
+  function handleDelete(card: AdminCardItem) {
+    askConfirm({
+      title: "Hapus Permanen Kartu?",
+      description: `Kartu "${card.slug}"${card.businessName ? ` (${card.businessName})` : ""} beserta seluruh data dan statistiknya akan dihapus permanen. Tindakan ini tidak bisa dibatalkan.`,
+      confirmLabel: "Ya, Hapus Permanen",
+      variant: "danger",
+      icon: "trash",
+      onConfirm: async () => {
+        setBusyId(card.id);
+        try {
+          const res = await fetch(`/api/admin/cards/${card.id}`, { method: "DELETE" });
+          if (res.ok) {
+            setCards((prev) => prev.filter((c) => c.id !== card.id));
+          }
+        } finally {
+          setBusyId(null);
+        }
+      },
+    });
   }
 
-  async function handleLogout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login");
-    router.refresh();
+  function handleLogout() {
+    askConfirm({
+      title: "Keluar dari Akun?",
+      description: "Anda akan keluar dari panel Super Admin dan perlu login kembali untuk mengaksesnya.",
+      confirmLabel: "Ya, Keluar",
+      variant: "warning",
+      icon: "logout",
+      onConfirm: async () => {
+        await fetch("/api/auth/logout", { method: "POST" });
+        router.push("/login");
+        router.refresh();
+      },
+    });
   }
 
   const totalCards = cards.length;
@@ -257,49 +314,49 @@ export default function AdminPanel({
     <div className="min-h-screen bg-slate-50 pb-16">
       {/* Top Navbar */}
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-3">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-2.5 sm:gap-3">
             <Link href="/" className="shrink-0">
               <img
                 src="/logo-taptic.png"
                 alt="TapTic Card"
-                className="h-9 w-auto object-contain sm:h-10"
+                className="h-8 w-auto object-contain sm:h-10"
               />
             </Link>
-            <div className="border-l border-slate-200 pl-3">
+            <div className="border-l border-slate-200 pl-2.5 sm:pl-3">
               <h1 className="text-sm font-bold text-slate-900 sm:text-base">
                 Super Admin
               </h1>
-              <p className="text-xs text-slate-500">Halo, {adminName}</p>
+              <p className="text-[11px] text-slate-500 sm:text-xs">Halo, {adminName}</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <Link
               href="/admin/users"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 sm:text-sm"
+              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 sm:px-3 sm:text-sm"
             >
-              <Users className="h-4 w-4" />
-              Kelola User
+              <Users className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              User
             </Link>
             <Link
               href="/dashboard"
-              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 sm:text-sm"
+              className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 sm:px-3 sm:text-sm"
             >
-              Dashboard Owner
+              Dashboard
             </Link>
             <Link
               href="/profile"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 sm:text-sm"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 sm:px-3 sm:text-sm"
             >
-              <User className="h-4 w-4" />
+              <User className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
               Profil
             </Link>
             <button
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200 sm:text-sm"
+              className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200 sm:px-3 sm:text-sm"
             >
-              <LogOut className="h-4 w-4" />
+              <LogOut className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
               Keluar
             </button>
           </div>
@@ -496,7 +553,187 @@ export default function AdminPanel({
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Mobile Card List */}
+          <div className="divide-y divide-slate-100 md:hidden">
+            {filteredCards.map((card) => {
+              const fullUrl = `${origin}/c/${card.slug}`;
+              const pro = isCardPro(card);
+              const days = getPlanRemainingDays(card.planExpiresAt);
+              return (
+                <div key={card.id} className="space-y-3 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-mono text-sm font-extrabold text-slate-900">
+                        /c/{card.slug}
+                      </div>
+                      {card.label && <div className="text-xs text-slate-500">{card.label}</div>}
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      {card.status === "ACTIVE" && (
+                        <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                          Aktif
+                        </span>
+                      )}
+                      {card.status === "UNACTIVATED" && (
+                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                          Belum Aktif
+                        </span>
+                      )}
+                      {card.status === "DISABLED" && (
+                        <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                          Nonaktif
+                        </span>
+                      )}
+                      {pro ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                          <Crown className="h-3 w-3" /> PRO {days !== null ? `• ${days}h` : "• Lifetime"}
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                          BASIC
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs">
+                    <div>
+                      <span className="text-[10px] uppercase text-slate-400">PIN Aktivasi</span>
+                      <div className="font-mono font-bold tracking-wider text-slate-800">
+                        {card.activationCode}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => copyText(card.activationCode, `mpin-${card.id}`)}
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700"
+                      >
+                        {copiedId === `mpin-${card.id}` ? "Disalin ✓" : "Salin PIN"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => copyText(fullUrl, `murl-${card.id}`)}
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700"
+                      >
+                        {copiedId === `murl-${card.id}` ? "Disalin ✓" : "URL"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setQrCard(card)}
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700"
+                      >
+                        QR
+                      </button>
+                    </div>
+                  </div>
+
+                  {card.owner && (
+                    <div className="text-xs">
+                      <span className="font-bold text-slate-900">
+                        {card.businessName || "(Belum dinamai)"}
+                      </span>{" "}
+                      <span className="text-slate-500">
+                        • {card.owner.name} ({card.owner.email})
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex flex-wrap gap-1">
+                      <button
+                        type="button"
+                        disabled={busyId === card.id}
+                        onClick={() => handlePlanChange(card, "pro_30d")}
+                        className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800"
+                      >
+                        +30h
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === card.id}
+                        onClick={() => handlePlanChange(card, "pro_1y")}
+                        className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800"
+                      >
+                        +1th
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === card.id}
+                        onClick={() => handlePlanChange(card, "pro_lifetime")}
+                        className="rounded-lg border border-purple-200 bg-purple-50 px-2 py-1 text-[11px] font-semibold text-purple-800"
+                      >
+                        Lifetime
+                      </button>
+                      {pro && (
+                        <button
+                          type="button"
+                          disabled={busyId === card.id}
+                          onClick={() => handlePlanChange(card, "basic")}
+                          className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600"
+                        >
+                          Basic
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                      <Link
+                        href={`/c/${card.slug}`}
+                        target="_blank"
+                        className="rounded-lg border border-slate-200 p-1.5 text-slate-600"
+                      >
+                        <ExternalLink className="h-4 w-4" />
+                      </Link>
+                      {card.status !== "UNACTIVATED" && (
+                        <button
+                          type="button"
+                          disabled={busyId === card.id}
+                          onClick={() => handleToggleStatus(card)}
+                          className="rounded-lg border border-slate-200 p-1.5 text-amber-600"
+                        >
+                          <Power className="h-4 w-4" />
+                        </button>
+                      )}
+                      {card.owner && (
+                        <button
+                          type="button"
+                          disabled={busyId === card.id}
+                          onClick={() => handleResetOwnerPassword(card)}
+                          className="rounded-lg border border-slate-200 p-1.5 text-blue-600"
+                        >
+                          <KeyRound className="h-4 w-4" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busyId === card.id}
+                        onClick={() => handleReset(card)}
+                        className="rounded-lg border border-slate-200 p-1.5 text-indigo-600"
+                      >
+                        <RotateCcw className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === card.id}
+                        onClick={() => handleDelete(card)}
+                        className="rounded-lg border border-red-200 p-1.5 text-red-600"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+            {filteredCards.length === 0 && (
+              <div className="px-4 py-10 text-center text-sm text-slate-400">
+                Tidak ada kartu yang cocok dengan pencarian/filter Anda.
+              </div>
+            )}
+          </div>
+
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
@@ -802,6 +1039,8 @@ export default function AdminPanel({
           </div>
         </div>
       )}
+
+      {confirmModalElement}
     </div>
   );
 }

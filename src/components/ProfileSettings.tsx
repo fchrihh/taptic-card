@@ -16,6 +16,7 @@ import {
   Shield,
   AtSign,
 } from "lucide-react";
+import { useConfirmDialog } from "./ConfirmModal";
 
 export interface ProfileUserData {
   id: string;
@@ -28,6 +29,7 @@ export interface ProfileUserData {
 
 export default function ProfileSettings({ initialUser }: { initialUser: ProfileUserData }) {
   const router = useRouter();
+  const { askConfirm, confirmModalElement } = useConfirmDialog();
 
   // Account info form
   const [name, setName] = useState(initialUser.name);
@@ -124,10 +126,19 @@ export default function ProfileSettings({ initialUser }: { initialUser: ProfileU
     }
   }
 
-  async function handleLogout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login");
-    router.refresh();
+  function handleLogout() {
+    askConfirm({
+      title: "Keluar dari Akun?",
+      description: "Anda akan keluar dari akun TapTic ini dan perlu login kembali untuk mengakses dashboard.",
+      confirmLabel: "Ya, Keluar",
+      variant: "warning",
+      icon: "logout",
+      onConfirm: async () => {
+        await fetch("/api/auth/logout", { method: "POST" });
+        router.push("/login");
+        router.refresh();
+      },
+    });
   }
 
   return (
@@ -386,6 +397,8 @@ export default function ProfileSettings({ initialUser }: { initialUser: ProfileU
           </form>
         </section>
       </main>
+
+      {confirmModalElement}
     </div>
   );
 }

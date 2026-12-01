@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { getSession } from "@/lib/auth";
+import { getAppBaseUrl } from "@/lib/utils";
 import {
   Star,
   Wifi,
@@ -13,6 +15,8 @@ import {
   Crown,
   MessageCircle,
   HelpCircle,
+  ChevronDown,
+  Mail,
 } from "lucide-react";
 
 const HOME_FAQS = [
@@ -22,20 +26,33 @@ const HOME_FAQS = [
   },
   {
     q: "Bagaimana cara mengaktifkan kartu baru setelah dibeli?",
-    a: "Cukup tap kartu NFC atau scan QR pada fisik kartu Anda, masukkan PIN Aktivasi dari kemasan, lalu buat akun owner. Anda langsung bisa mengatur isi kartu dari HP.",
+    a: "Cukup tap kartu NFC atau scan QR pada fisik kartu Anda, masukkan PIN Aktivasi dari kemasan, lalu buat akun owner. Anda langsung bisa mengatur isi kartu dari HP dan otomatis mendapat Gratis Trial PRO 30 Hari.",
   },
   {
     q: "Apakah kartu fisik mati jika paket PRO tidak diperpanjang?",
     a: "Tidak! Kartu Anda tetap aktif selamanya di paket BASIC (Profil, Google Review, Kontak WA/Maps, 2 Sosmed, dan 5 Katalog). Data PRO Anda tetap tersimpan aman dan aktif kembali kapan pun Anda perpanjang.",
   },
   {
-    q: "Bagaimana cara kerja QRIS Dinamis & Kasir POS TapTic?",
-    a: "Owner cukup mengunggah foto QRIS statis tokonya sekali. Sistem otomatis menghasilkan QRIS Dinamis dengan nominal pesanan + kode unik anti-bentrok, lengkap dengan layar Kasir POS, cetak struk thermal 58/80mm, dan laporan omzet.",
+    q: "Bagaimana cara kerja QRIS Dinamis, Kasir POS & Struk Email TapTic?",
+    a: "Owner cukup mengunggah foto QRIS statis tokonya sekali. Pelanggan bisa pilih Makan di Tempat / Bawa Pulang, membayar via QRIS Dinamis (nominal otomatis + kode unik anti-bentrok), memantau status pesanan live, serta menerima struk thermal 58/80mm, WhatsApp, maupun Email resmi (namausaha@taptic.my.id).",
+  },
+  {
+    q: "Apa bedanya halaman Kartu (/c/) dan Website Subdomain?",
+    a: "Halaman Kartu (/c/kode) didesain ringkas untuk tap cepat di meja kasir (Google Review, Wi-Fi, Sosmed, dan Katalog). Sedangkan Website Subdomain (namausaha.taptic.my.id) adalah landing page lengkap yang bisa didesain sendiri dengan 10 blok visual, galeri, artikel blog, serta optimasi SEO Google.",
   },
 ];
 
-export default function HomePage() {
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://taptic.my.id").replace(/\/$/, "");
+export default async function HomePage() {
+  const session = await getSession();
+  const panelHref = session ? (session.role === "ADMIN" ? "/admin" : "/dashboard") : "/login";
+  const panelLabel = session ? (session.role === "ADMIN" ? "Panel Admin" : "Dashboard") : "Masuk";
+  const heroCtaLabel = session
+    ? session.role === "ADMIN"
+      ? "Buka Panel Admin"
+      : "Buka Dashboard"
+    : "Masuk ke Dashboard";
+
+  const appUrl = getAppBaseUrl();
   const adminWa = (process.env.NEXT_PUBLIC_ADMIN_WHATSAPP || "6281234567890").replace(/\D/g, "");
   const waOrderUrl = `https://wa.me/${adminWa}?text=${encodeURIComponent(
     "Halo Admin TapTic, saya tertarik pesan kartu pintar TapTic / informasi paket PRO!"
@@ -87,12 +104,12 @@ export default function HomePage() {
 
       {/* Header */}
       <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/85 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
-          <Link href="/" className="flex items-center">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-6 sm:py-3.5">
+          <Link href="/" className="flex shrink-0 items-center">
             <img
               src="/logo-taptic.png"
               alt="TapTic Card"
-              className="h-10 w-auto object-contain sm:h-11"
+              className="h-8 w-auto object-contain sm:h-11"
             />
           </Link>
           <nav className="hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex">
@@ -106,18 +123,18 @@ export default function HomePage() {
               FAQ
             </a>
           </nav>
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3">
             <Link
               href="/activate"
-              className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+              className="rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 sm:px-3 sm:text-sm"
             >
-              Aktivasi Kartu
+              Aktivasi
             </Link>
             <Link
-              href="/login"
-              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+              href={panelHref}
+              className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 sm:px-4 sm:text-sm"
             >
-              Masuk
+              {panelLabel}
             </Link>
           </div>
         </div>
@@ -128,16 +145,15 @@ export default function HomePage() {
         <div className="mx-auto max-w-3xl text-center">
           <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1 text-xs font-semibold text-blue-700">
             <Smartphone className="h-3.5 w-3.5" />
-            All-in-One Kartu Pintar NFC, Kasir POS &amp; Website UMKM
+            Satu Tap, Bisnis Lebih Pintar
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
-            Satu Kartu Pintar untuk{" "}
-            <span className="text-blue-600">Google Review, Katalog QRIS &amp; Website Usaha</span>
+            Satu Kartu Pintar,{" "}
+            <span className="text-blue-600">Semua Kebutuhan Bisnis Anda</span>
           </h1>
           <p className="mt-4 text-base leading-relaxed text-slate-600 sm:text-lg">
-            Pelanggan cukup tap kartu NFC atau scan QR di meja kasir. Owner cukup aktivasi sekali
-            dengan PIN lalu bebas kelola kartu, terima pesanan QRIS Dinamis, pakai Kasir POS, hingga
-            punya website subdomain sendiri langsung dari HP.
+            Hubungkan pelanggan ke Google Review, Wi-Fi instan, Katalog QRIS Dinamis, Kasir POS,
+            hingga Website Usaha — cukup sekali tap NFC atau scan QR.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
@@ -149,12 +165,27 @@ export default function HomePage() {
               Aktivasi Kartu Anda
             </Link>
             <Link
-              href="/login"
+              href={panelHref}
               className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50"
             >
-              Masuk ke Dashboard
+              {heroCtaLabel}
               <ArrowRight className="h-4 w-4" />
             </Link>
+          </div>
+
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-medium text-slate-500">
+            <span className="inline-flex items-center gap-1.5">
+              <Check className="h-3.5 w-3.5 text-emerald-600" /> Tanpa Install Aplikasi
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Check className="h-3.5 w-3.5 text-emerald-600" /> Gratis Trial PRO 30 Hari
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Check className="h-3.5 w-3.5 text-emerald-600" /> QRIS Dinamis &amp; Kasir POS
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Check className="h-3.5 w-3.5 text-emerald-600" /> Subdomain &amp; Struk Email
+            </span>
           </div>
         </div>
 
@@ -166,8 +197,8 @@ export default function HomePage() {
             </div>
             <h2 className="font-bold text-slate-900">Google Review &amp; Direct Mode</h2>
             <p className="mt-1.5 text-sm text-slate-600">
-              Naikkan rating Google Maps dengan tombol ulasan 1-tap, banner promo kasir, atau mode
-              redirect langsung.
+              Naikkan rating Google Maps dengan tombol ulasan 1-tap, banner promo voucher kasir,
+              jam buka otomatis, atau mode redirect langsung.
             </p>
           </div>
 
@@ -178,7 +209,7 @@ export default function HomePage() {
             <h2 className="font-bold text-slate-900">Wi-Fi Instan + QR Otomatis</h2>
             <p className="mt-1.5 text-sm text-slate-600">
               Pengunjung kafe/toko cukup salin password 1 klik atau scan QR Wi-Fi otomatis tanpa
-              tanya kasir.
+              tanya kasir, lengkap dengan seluruh tautan sosial media.
             </p>
           </div>
 
@@ -186,10 +217,10 @@ export default function HomePage() {
             <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-purple-100 text-purple-600">
               <ShoppingBag className="h-5 w-5" />
             </div>
-            <h2 className="font-bold text-slate-900">Katalog &amp; QRIS Dinamis</h2>
+            <h2 className="font-bold text-slate-900">Order Katalog &amp; QRIS Dinamis</h2>
             <p className="mt-1.5 text-sm text-slate-600">
-              Pemesanan langsung dari meja dengan QRIS Dinamis (nominal otomatis + kode unik) &amp;
-              status pesanan live.
+              Pilih Makan di Tempat / Bawa Pulang + No. Meja, bayar QRIS Dinamis (nominal otomatis
+              + kode unik), dan pantau status pesanan live anti-hilang.
             </p>
           </div>
 
@@ -197,10 +228,10 @@ export default function HomePage() {
             <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-blue-600">
               <ShoppingCart className="h-5 w-5" />
             </div>
-            <h2 className="font-bold text-slate-900">Kasir POS &amp; Cetak Struk</h2>
+            <h2 className="font-bold text-slate-900">Kasir POS &amp; Struk Digital</h2>
             <p className="mt-1.5 text-sm text-slate-600">
-              Layar kasir lengkap + papan antrean dapur dengan notifikasi suara, struk thermal
-              58/80mm, dan laporan omzet.
+              Layar kasir layar penuh, papan antrean dapur bersuara, cetak struk thermal 58/80mm,
+              kirim struk via WhatsApp &amp; Email, plus laporan omzet CSV.
             </p>
           </div>
 
@@ -208,21 +239,21 @@ export default function HomePage() {
             <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-100 text-indigo-600">
               <Globe className="h-5 w-5" />
             </div>
-            <h2 className="font-bold text-slate-900">Website Builder &amp; Subdomain</h2>
+            <h2 className="font-bold text-slate-900">Website Builder &amp; Subdomain SEO</h2>
             <p className="mt-1.5 text-sm text-slate-600">
-              Buat website resmi usaha (<span className="font-mono text-xs">namausaha.taptic.my.id</span>)
-              dengan editor visual, galeri, artikel blog &amp; SEO Google.
+              Buat website resmi usaha (<span className="font-mono text-xs">usaha.taptic.my.id</span>)
+              dengan 10 blok visual, galeri, artikel blog &amp; struktur SEO Google otomatis.
             </p>
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
-              <ShieldCheck className="h-5 w-5" />
+            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
+              <Mail className="h-5 w-5" />
             </div>
-            <h2 className="font-bold text-slate-900">Aktivasi PIN Aman</h2>
+            <h2 className="font-bold text-slate-900">Email Struk Resmi &amp; PIN Aman</h2>
             <p className="mt-1.5 text-sm text-slate-600">
-              Setiap kartu fisik terkunci PIN rahasia sebelum diklaim owner, lengkap dengan fitur
-              reset mandiri.
+              Struk elektronik terkirim atas nama subdomain toko (<span className="font-mono text-xs">usaha@taptic.my.id</span>),
+              plus kartu fisik terkunci PIN rahasia &amp; reset mandiri.
             </p>
           </div>
         </div>
@@ -291,9 +322,9 @@ export default function HomePage() {
                 {[
                   "Semua fitur BASIC + Unlimited Sosmed & Katalog",
                   "Website Builder + Custom Subdomain (usaha.taptic.my.id) + SEO",
-                  "Pemesanan Katalog + QRIS Dinamis + Kode Unik + No. Meja",
-                  "Kasir POS Layar Penuh + Struk Thermal + Laporan Omzet",
-                  "Wi-Fi QR, Banner Promo Voucher, Jam Buka Otomatis",
+                  "Order Dine-In / Takeaway + QRIS Dinamis + Kode Unik + No. Meja",
+                  "Kasir POS Layar Penuh + Struk Thermal, WA & Email (usaha@taptic.my.id)",
+                  "Wi-Fi QR, Banner Promo Voucher, Jam Buka Otomatis & Analitik",
                   "Tema Premium, Custom Favicon & Hapus Watermark",
                 ].map((f) => (
                   <li key={f} className="flex items-start gap-2">
@@ -363,8 +394,9 @@ export default function HomePage() {
                 key={item.q}
                 className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
               >
-                <summary className="cursor-pointer list-none font-bold text-slate-900">
-                  {item.q}
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-bold text-slate-900">
+                  <span>{item.q}</span>
+                  <ChevronDown className="h-4 w-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
                 </summary>
                 <p className="mt-2.5 text-sm leading-relaxed text-slate-600">{item.a}</p>
               </details>
@@ -381,8 +413,8 @@ export default function HomePage() {
             <Link href="/activate" className="hover:text-slate-900">
               Aktivasi Kartu
             </Link>
-            <Link href="/login" className="hover:text-slate-900">
-              Masuk
+            <Link href={panelHref} className="hover:text-slate-900">
+              {panelLabel}
             </Link>
             <a href={waOrderUrl} target="_blank" rel="noopener noreferrer" className="hover:text-slate-900">
               Hubungi Admin

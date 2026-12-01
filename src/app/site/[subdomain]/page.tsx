@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { AlertCircle, Ban } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { isCardPro } from "@/lib/plans";
 import { isValidQrisPayload } from "@/lib/qris";
+import { getAppBaseUrl } from "@/lib/utils";
 import { parseWebsiteConfig, type BlogBlock, type FaqBlock } from "@/lib/website";
 import WebsiteRenderer from "@/components/website/WebsiteRenderer";
 import type { PublicCardData } from "@/components/PublicCardView";
@@ -14,7 +14,7 @@ function getRootDomain(): string {
   const explicit = process.env.NEXT_PUBLIC_ROOT_DOMAIN?.trim().toLowerCase();
   if (explicit) return explicit;
   try {
-    return new URL(process.env.NEXT_PUBLIC_APP_URL || "https://taptic.my.id").hostname
+    return new URL(getAppBaseUrl()).hostname
       .replace(/^www\./, "")
       .toLowerCase();
   } catch {
@@ -49,7 +49,7 @@ export async function generateMetadata({
   const rootDomain = getRootDomain();
   const canonicalUrl = card.subdomain
     ? `https://${card.subdomain}.${rootDomain}`
-    : `${(process.env.NEXT_PUBLIC_APP_URL || `https://${rootDomain}`).replace(/\/$/, "")}/site/${card.slug}`;
+    : `${getAppBaseUrl()}/site/${card.slug}`;
 
   const businessName = card.businessName.trim() || "Website Resmi";
   const tagline = card.tagline.trim();
@@ -155,12 +155,12 @@ export default async function SubdomainWebsitePage({
           <p className="mt-2 text-sm text-slate-500">
             Subdomain <span className="font-mono font-semibold">{sub}</span> belum terdaftar.
           </p>
-          <Link
-            href="/"
+          <a
+            href={getAppBaseUrl()}
             className="mt-6 inline-block rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white"
           >
             Kembali ke TapTic
-          </Link>
+          </a>
         </div>
       </div>
     );
@@ -176,12 +176,12 @@ export default async function SubdomainWebsitePage({
             Website bisnis ini belum diaktifkan di Website Builder atau paket PRO sedang tidak aktif.
           </p>
           {card.status === "ACTIVE" && (
-            <Link
-              href={`/c/${card.customSlug || card.slug}`}
+            <a
+              href={`${getAppBaseUrl()}/c/${card.customSlug || card.slug}`}
               className="mt-5 inline-block rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-blue-700"
             >
               Buka Kartu Pintar {card.businessName || ""}
-            </Link>
+            </a>
           )}
         </div>
       </div>
@@ -258,7 +258,7 @@ export default async function SubdomainWebsitePage({
   const rootDomain = getRootDomain();
   const siteUrl = card.subdomain
     ? `https://${card.subdomain}.${rootDomain}`
-    : `${(process.env.NEXT_PUBLIC_APP_URL || `https://${rootDomain}`).replace(/\/$/, "")}/site/${card.slug}`;
+    : `${getAppBaseUrl()}/site/${card.slug}`;
 
   // Build Rich JSON-LD Structured Data Graph for Maximum Google SEO
   const graph: Record<string, unknown>[] = [

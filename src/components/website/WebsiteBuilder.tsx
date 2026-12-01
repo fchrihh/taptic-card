@@ -36,6 +36,7 @@ import {
   type WebsitePreset,
 } from "@/lib/website";
 import WebsiteRenderer from "./WebsiteRenderer";
+import { useConfirmDialog } from "@/components/ConfirmModal";
 
 export default function WebsiteBuilder({
   cardId,
@@ -52,6 +53,7 @@ export default function WebsiteBuilder({
   initialConfig: WebsiteConfig;
   dashboardHref: string;
 }) {
+  const { askConfirm, confirmModalElement } = useConfirmDialog();
   const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "taptic.my.id";
   const liveWebsiteUrl = subdomain ? `https://${subdomain}.${rootDomain}` : `/site/${card.slug}`;
   const [enableWebsite, setEnableWebsite] = useState(initialEnableWebsite);
@@ -108,11 +110,22 @@ export default function WebsiteBuilder({
   }
 
   function deleteBlock(id: string) {
-    setConfig((prev) => ({
-      ...prev,
-      blocks: prev.blocks.filter((b) => b.id !== id),
-    }));
-    if (selectedBlockId === id) setSelectedBlockId(null);
+    const target = config.blocks.find((b) => b.id === id);
+    const label = target ? BLOCK_META[target.type]?.label || target.type : "blok ini";
+    askConfirm({
+      title: "Hapus Blok Website?",
+      description: `Blok "${label}" beserta seluruh teks & item di dalamnya akan dihapus dari halaman website Anda.`,
+      confirmLabel: "Ya, Hapus Blok",
+      variant: "danger",
+      icon: "trash",
+      onConfirm: () => {
+        setConfig((prev) => ({
+          ...prev,
+          blocks: prev.blocks.filter((b) => b.id !== id),
+        }));
+        if (selectedBlockId === id) setSelectedBlockId(null);
+      },
+    });
   }
 
   function addBlock(type: WebsiteBlockType) {
@@ -123,12 +136,21 @@ export default function WebsiteBuilder({
   }
 
   function applyTemplate(tpl: "cafe" | "shop" | "agency") {
-    if (!confirm("Terapkan template ini? Susunan blok saat ini akan diganti dengan template baru.")) {
-      return;
-    }
-    const next = buildTemplateConfig(tpl, card.businessName, card.tagline);
-    setConfig(next);
-    setSelectedBlockId(next.blocks[0]?.id || null);
+    const tplName =
+      tpl === "cafe" ? "Kafe & Restoran" : tpl === "shop" ? "Toko & Retail" : "Jasa & Agency";
+    askConfirm({
+      title: `Terapkan Template "${tplName}"?`,
+      description:
+        "PERINGATAN: Susunan blok dan teks website saat ini akan diganti seluruhnya dengan template baru.",
+      confirmLabel: "Ya, Ganti Template",
+      variant: "warning",
+      icon: "danger",
+      onConfirm: () => {
+        const next = buildTemplateConfig(tpl, card.businessName, card.tagline);
+        setConfig(next);
+        setSelectedBlockId(next.blocks[0]?.id || null);
+      },
+    });
   }
 
   async function handleSave() {
@@ -158,7 +180,7 @@ export default function WebsiteBuilder({
   const selectedBlock = config.blocks.find((b) => b.id === selectedBlockId) || null;
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-slate-100 text-slate-900">
+    <div className="flex h-[100dvh] flex-col overflow-hidden bg-slate-100 text-slate-900">
       {/* Top Studio Bar */}
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2">
         <div className="flex items-center gap-2">
@@ -1427,6 +1449,8 @@ export default function WebsiteBuilder({
           </div>
         </div>
       )}
+
+      {confirmModalElement}
     </div>
   );
 }

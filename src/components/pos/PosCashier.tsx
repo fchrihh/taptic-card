@@ -32,6 +32,7 @@ import {
   type PosProduct,
 } from "@/lib/pos";
 import { PaidModal, PosPayModal } from "./PosPayModal";
+import { useConfirmDialog } from "@/components/ConfirmModal";
 
 interface CustomLine {
   id: string;
@@ -84,6 +85,7 @@ export default function PosCashier({
   onCreateOrder: (payload: CreateOrderPayload) => Promise<PosOrder>;
   onToast: (text: string) => void;
 }) {
+  const { askConfirm, confirmModalElement } = useConfirmDialog();
   const [category, setCategory] = useState("Semua");
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<Record<string, number>>({});
@@ -421,9 +423,16 @@ export default function PosCashier({
             {itemCount > 0 && (
               <button
                 type="button"
-                onClick={() => {
-                  if (confirm("Kosongkan keranjang?")) resetCart();
-                }}
+                onClick={() =>
+                  askConfirm({
+                    title: "Kosongkan Keranjang?",
+                    description: `Semua ${itemCount} item di keranjang pesanan saat ini akan dihapus.`,
+                    confirmLabel: "Ya, Kosongkan",
+                    variant: "danger",
+                    icon: "trash",
+                    onConfirm: () => resetCart(),
+                  })
+                }
                 className="rounded-lg px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50"
               >
                 Kosongkan
@@ -744,7 +753,16 @@ export default function PosCashier({
                         </button>
                         <button
                           type="button"
-                          onClick={() => persistHeld(held.filter((x) => x.id !== h.id))}
+                          onClick={() =>
+                            askConfirm({
+                              title: "Hapus Pesanan Tertahan?",
+                              description: `Pesanan tertahan "${h.label}" akan dihapus permanen.`,
+                              confirmLabel: "Ya, Hapus",
+                              variant: "danger",
+                              icon: "trash",
+                              onConfirm: () => persistHeld(held.filter((x) => x.id !== h.id)),
+                            })
+                          }
                           className="rounded-lg border border-red-200 p-1.5 text-red-600 hover:bg-red-50"
                         >
                           <Trash2 className="h-4 w-4" />
@@ -758,6 +776,8 @@ export default function PosCashier({
           </div>
         </div>
       )}
+
+      {confirmModalElement}
     </div>
   );
 }
