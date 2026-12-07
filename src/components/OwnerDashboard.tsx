@@ -32,6 +32,8 @@ import {
   ClipboardList,
   Utensils,
   ShoppingCart,
+  Search,
+  MapPin,
 } from "lucide-react";
 import jsQR from "jsqr";
 import QrModal from "./QrModal";
@@ -187,6 +189,58 @@ export default function OwnerDashboard({
   const [tableQrNumber, setTableQrNumber] = useState<number | null>(null);
   const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
   const [qrisDecodeMsg, setQrisDecodeMsg] = useState("");
+  const [placeQuery, setPlaceQuery] = useState("");
+  const [placeSearching, setPlaceSearching] = useState(false);
+  const [placeResults, setPlaceResults] = useState<
+    {
+      placeId: string;
+      name: string;
+      address: string;
+      mapsUrl: string;
+      reviewUrl: string;
+      rating: number | null;
+      reviewCount: number;
+    }[]
+  >([]);
+  const [placeError, setPlaceError] = useState("");
+  const [placeConfigured, setPlaceConfigured] = useState(true);
+
+  async function handleSearchPlaces(overrideQuery?: string) {
+    const q = (overrideQuery ?? placeQuery).trim();
+    if (q.length < 2) {
+      setPlaceError("Ketik minimal 2 huruf nama usaha atau kota Anda.");
+      return;
+    }
+    setPlaceSearching(true);
+    setPlaceError("");
+    setPlaceResults([]);
+    try {
+      const res = await fetch(`/api/places/search?q=${encodeURIComponent(q)}`, {
+        cache: "no-store",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data.configured === false) {
+        setPlaceConfigured(false);
+        setPlaceError(
+          "Pencarian otomatis Google Maps membutuhkan SERPER_API_KEY (gratis tanpa kartu) atau GOOGLE_PLACES_API_KEY di .env server."
+        );
+        return;
+      }
+      if (!res.ok) {
+        setPlaceError(data.error || "Gagal mencari lokasi usaha di Google Maps");
+        return;
+      }
+      const list = Array.isArray(data.places) ? data.places : [];
+      setPlaceResults(list);
+      if (list.length === 0) {
+        setPlaceError("Usaha tidak ditemukan. Coba tambahkan nama kota (misal: Kopi Senja Surabaya).");
+      }
+    } catch {
+      setPlaceError("Gagal terhubung ke server");
+    } finally {
+      setPlaceSearching(false);
+    }
+  }
 
   const current = cards[selectedIdx];
   const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
@@ -1286,6 +1340,131 @@ export default function OwnerDashboard({
               </div>
 
               <div className="space-y-4">
+                {/* Auto Google Maps Business Search -> Review Link */}
+                <div className="space-y-3 rounded-2xl border border-blue-200 bg-blue-50/60 p-3.5 sm:p-4">
+                  <div>
+                    <div className="flex items-center gap-1.5 text-xs font-extrabold text-blue-950 sm:text-sm">
+                      <Search className="h-4 w-4 text-blue-600" />
+                      Cari Usaha di Google Maps (Otomatis Dapat Link Review)
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-blue-800/80">
+                      Cukup ketik nama usaha + kota Anda, lalu klik hasil yang sesuai — link Google
+                      Review langsung terisi otomatis tanpa ribet!
+                    </p>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={placeQuery}
+                      onChange={(e) => setPlaceQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleSearchPlaces();
+                        }
+                      }}
+                      placeholder={
+                        current.businessName
+                          ? `Misal: ${current.businessName} Surabaya`
+                          : "Ketik nama usaha + kota..."
+                      }
+                      className="min-w-0 flex-1 rounded-xl border border-blue-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500"
+                    />
+                    <button
+                      type="button"
+                      disabled={placeSearching}
+                      onClick={() => handleSearchPlaces()}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-50 sm:text-sm"
+                    >
+                      {placeSearching ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Search className="h-4 w-4" />
+                      )}
+                      Cari
+                    </button>
+                  </div>
+
+                  {current.businessName && !placeQuery && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPlaceQuery(current.businessName);
+                        handleSearchPlaces(current.businessName);
+                      }}
+                      className="text-[11px] font-bold text-blue-700 hover:underline"
+                    >
+                      Cari otomatis &quot;{current.businessName}&quot; di Google Maps →
+                    </button>
+                  )}
+
+                  {placeError && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                      {placeError}
+                      {!placeConfigured && (
+                        <div className="mt-1">
+                          Atau cari Place ID manual di{" "}
+                          <a
+                            href="https://developers.google.com/maps/documentation/javascript/examples/places-placeid-finder"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-bold text-blue-700 underline"
+                          >
+                            Google Place ID Finder
+                          </a>
+                          .
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {placeResults.length > 0 && (
+                    <div className="divide-y divide-blue-100 overflow-hidden rounded-xl border border-blue-200 bg-white">
+                      {placeResults.map((place) => (
+                        <button
+                          key={place.placeId}
+                          type="button"
+                          onClick={() => {
+                            updateCurrent({
+                              googleReviewUrl: place.reviewUrl,
+                              ...(current.mapsUrl ? {} : { mapsUrl: place.mapsUrl }),
+                              ...(current.address ? {} : { address: place.address }),
+                            });
+                            setPlaceResults([]);
+                            setToast(
+                              `Link Google Review "${place.name}" berhasil diisi! Jangan lupa klik Simpan Perubahan.`
+                            );
+                            setTimeout(() => setToast(""), 4500);
+                          }}
+                          className="flex w-full items-start justify-between gap-3 px-3.5 py-2.5 text-left transition hover:bg-blue-50"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-xs font-extrabold text-slate-900 sm:text-sm">
+                                {place.name}
+                              </span>
+                              {place.rating !== null && (
+                                <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                                  ★ {place.rating.toFixed(1)}
+                                  {place.reviewCount > 0 ? ` (${place.reviewCount})` : ""}
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-0.5 flex items-start gap-1 text-[11px] text-slate-500">
+                              <MapPin className="mt-0.5 h-3 w-3 shrink-0 text-slate-400" />
+                              <span className="line-clamp-2">{place.address}</span>
+                            </div>
+                          </div>
+                          <span className="shrink-0 rounded-lg bg-blue-600 px-2.5 py-1.5 text-[11px] font-bold text-white">
+                            Pilih
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
                     Link Google Review Bisnis Anda
