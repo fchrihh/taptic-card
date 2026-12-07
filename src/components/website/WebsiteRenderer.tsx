@@ -31,9 +31,11 @@ import { THEME_PRESETS } from "@/lib/website";
 import { buildWifiQrPayload, formatRupiah, getAppBaseUrl, normalizeWhatsApp } from "@/lib/utils";
 import { calcTotals } from "@/lib/pos";
 import { saveRecentOrder } from "@/lib/recent-orders";
+import { buildCartLineKey, resolveSelectedVariants } from "@/lib/variants";
 import QrModal from "@/components/QrModal";
 import RecentOrderBanner from "@/components/RecentOrderBanner";
 import SocialIcon from "@/components/SocialIcon";
+import VariantPickerModal from "@/components/VariantPickerModal";
 
 export default function WebsiteRenderer({
   card,
@@ -74,7 +76,12 @@ export default function WebsiteRenderer({
   const [isOpenNow, setIsOpenNow] = useState<boolean | null>(null);
 
   // Cart & Ordering state
-  const [cart, setCart] = useState<Record<string, number>>({});
+  const [cart, setCart] = useState<
+    Record<string, { productId: string; optionIds: string[]; quantity: number }>
+  >({});
+  const [variantTarget, setVariantTarget] = useState<PublicCardData["products"][number] | null>(
+    null
+  );
   const [showCheckout, setShowCheckout] = useState(false);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -82,6 +89,9 @@ export default function WebsiteRenderer({
   const [orderType, setOrderType] = useState<"DINE_IN" | "TAKEAWAY">("DINE_IN");
   const [tableNumber, setTableNumber] = useState(card.initialTable || "");
   const [orderNotes, setOrderNotes] = useState("");
+  const [voucherInput, setVoucherInput] = useState("");
+  const [appliedVoucher, setAppliedVoucher] = useState("");
+  const [voucherMsg, setVoucherMsg] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<"QRIS" | "CASH">(
     card.hasDynamicQris || card.qrisImageUrl ? "QRIS" : "CASH"
   );
@@ -148,17 +158,54 @@ export default function WebsiteRenderer({
     return card.products.filter((p) => (p.category || "Umum") === selectedCategory);
   }, [card.products, selectedCategory]);
 
-  const cartEntries = useMemo(
-    () =>
-      card.products
-        .filter((p) => (cart[p.id] || 0) > 0)
-        .map((p) => ({
-          product: p,
-          quantity: cart[p.id] || 0,
-          subtotal: p.price * (cart[p.id] || 0),
-        })),
-    [card.products, cart]
+  const hasActiveVoucher = Boolean(
+    card.showPromo &&
+      card.promoCode.trim() &&
+      card.promoDiscountType &&
+      card.promoDiscountType !== "NONE" &&
+      (card.promoDiscountValue || 0) > 0
   );
+
+  const productMap = useMemo(() => new Map(card.products.map((p) => [p.id, p])), [card.products]);
+
+  const cartEntries = useMemo(() => {
+    const list: {
+      key: string;
+      product: PublicCardData["products"][number];
+      optionIds: string[];
+      suffix: string;
+      unitPrice: number;
+      quantity: number;
+      subtotal: number;
+    }[] = [];
+    for (const [key, line] of Object.entries(cart)) {
+      if (line.quantity <= 0) continue;
+      const product = productMap.get(line.productId);
+      if (!product) continue;
+      const resolved = resolveSelectedVariants(product.variants || [], line.optionIds);
+      const extra = resolved.ok ? resolved.extraPrice : 0;
+      const suffix = resolved.ok ? resolved.suffix : "";
+      const unitPrice = product.price + extra;
+      list.push({
+        key,
+        product,
+        optionIds: line.optionIds,
+        suffix,
+        unitPrice,
+        quantity: line.quantity,
+        subtotal: unitPrice * line.quantity,
+      });
+    }
+    return list;
+  }, [cart, productMap]);
+
+  const productQtyMap = useMemo(() => {
+    const m: Record<string, number> = {};
+    for (const e of cartEntries) {
+      m[e.product.id] = (m[e.product.id] || 0) + e.quantity;
+    }
+    return m;
+  }, [cartEntries]);
 
   const cartCount = useMemo(
     () => cartEntries.reduce((sum, e) => sum + e.quantity, 0),
@@ -168,23 +215,62 @@ export default function WebsiteRenderer({
     () => cartEntries.reduce((sum, e) => sum + e.subtotal, 0),
     [cartEntries]
   );
+
+  const voucherValid =
+    hasActiveVoucher &&
+    appliedVoucher.trim().toUpperCase() === card.promoCode.trim().toUpperCase() &&
+    cartSubtotal >= (card.promoMinOrder || 0);
+
   const cartTotals = useMemo(
     () =>
       calcTotals(cartSubtotal, {
+        discountType: voucherValid ? card.promoDiscountType : "NONE",
+        discountValue: voucherValid ? card.promoDiscountValue || 0 : 0,
         servicePercent: card.serviceChargePercent,
         taxPercent: card.taxPercent,
       }),
-    [cartSubtotal, card.serviceChargePercent, card.taxPercent]
+    [
+      cartSubtotal,
+      voucherValid,
+      card.promoDiscountType,
+      card.promoDiscountValue,
+      card.serviceChargePercent,
+      card.taxPercent,
+    ]
   );
 
-  function updateQty(productId: string, delta: number) {
+  function addLine(productId: string, optionIds: string[] = [], delta = 1) {
+    const key = buildCartLineKey(productId, optionIds);
     setCart((prev) => {
-      const next = Math.max(0, (prev[productId] || 0) + delta);
+      const existing = prev[key];
+      const nextQty = Math.max(0, (existing?.quantity || 0) + delta);
       const copy = { ...prev };
-      if (next === 0) delete copy[productId];
-      else copy[productId] = next;
+      if (nextQty === 0) delete copy[key];
+      else copy[key] = { productId, optionIds, quantity: nextQty };
       return copy;
     });
+  }
+
+  function handleApplyVoucher(codeRaw?: string) {
+    const code = (codeRaw ?? voucherInput).trim().toUpperCase();
+    setVoucherInput(code);
+    if (!code) {
+      setAppliedVoucher("");
+      setVoucherMsg("");
+      return;
+    }
+    if (!hasActiveVoucher || code !== card.promoCode.trim().toUpperCase()) {
+      setAppliedVoucher("");
+      setVoucherMsg("Kode voucher tidak valid.");
+      return;
+    }
+    if ((card.promoMinOrder || 0) > 0 && cartSubtotal < (card.promoMinOrder || 0)) {
+      setAppliedVoucher("");
+      setVoucherMsg(`Minimal belanja ${formatRupiah(card.promoMinOrder || 0)} untuk voucher ini.`);
+      return;
+    }
+    setAppliedVoucher(code);
+    setVoucherMsg(`Voucher ${code} berhasil diterapkan!`);
   }
 
   async function handleSubmitOrder(e: React.FormEvent) {
@@ -204,10 +290,12 @@ export default function WebsiteRenderer({
           tableNumber:
             card.enableTableNumber && orderType === "DINE_IN" ? tableNumber.trim() : "",
           notes: orderNotes.trim(),
+          promoCode: voucherValid ? appliedVoucher : "",
           paymentMethod,
           items: cartEntries.map((entry) => ({
             productId: entry.product.id,
             quantity: entry.quantity,
+            variantOptionIds: entry.optionIds,
           })),
         }),
       });
@@ -648,26 +736,38 @@ export default function WebsiteRenderer({
                             <span className="text-sm font-extrabold" style={{ color: primary }}>
                               {prod.price > 0 ? formatRupiah(prod.price) : "Hubungi Kami"}
                             </span>
-                            {!prod.isAvailable ? (
+                            {!prod.isAvailable || prod.stock === 0 ? (
                               <span className="rounded-md bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-600">
                                 Habis
                               </span>
                             ) : card.enableOrdering && prod.price > 0 ? (
-                              (cart[prod.id] || 0) > 0 ? (
+                              (prod.variants?.length || 0) > 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setVariantTarget(prod)}
+                                  style={{ backgroundColor: primary }}
+                                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold text-white hover:opacity-90"
+                                >
+                                  <Plus className="h-3 w-3" />
+                                  {(productQtyMap[prod.id] || 0) > 0
+                                    ? `Varian (${productQtyMap[prod.id]})`
+                                    : "Pilih Varian"}
+                                </button>
+                              ) : (productQtyMap[prod.id] || 0) > 0 ? (
                                 <div className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-1.5 py-1 text-white">
                                   <button
                                     type="button"
-                                    onClick={() => updateQty(prod.id, -1)}
+                                    onClick={() => addLine(prod.id, [], -1)}
                                     className="rounded p-0.5 hover:bg-white/20"
                                   >
                                     <Minus className="h-3.5 w-3.5" />
                                   </button>
                                   <span className="min-w-4 text-center text-xs font-bold">
-                                    {cart[prod.id]}
+                                    {productQtyMap[prod.id]}
                                   </span>
                                   <button
                                     type="button"
-                                    onClick={() => updateQty(prod.id, 1)}
+                                    onClick={() => addLine(prod.id, [], 1)}
                                     className="rounded p-0.5 hover:bg-white/20"
                                   >
                                     <Plus className="h-3.5 w-3.5" />
@@ -676,7 +776,7 @@ export default function WebsiteRenderer({
                               ) : (
                                 <button
                                   type="button"
-                                  onClick={() => updateQty(prod.id, 1)}
+                                  onClick={() => addLine(prod.id, [], 1)}
                                   style={{ backgroundColor: primary }}
                                   className={`inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white hover:opacity-90 ${btnRadius}`}
                                 >
@@ -1118,13 +1218,60 @@ export default function WebsiteRenderer({
             </div>
             <div className="my-3 space-y-2 rounded-2xl bg-slate-50 p-3 text-xs">
               {cartEntries.map((e) => (
-                <div key={e.product.id} className="flex justify-between gap-2">
+                <div key={e.key} className="flex justify-between gap-2">
                   <span>
                     <strong>{e.quantity}x</strong> {e.product.name}
+                    {e.suffix && <span className="text-slate-500">{e.suffix}</span>}
                   </span>
                   <span className="font-semibold">{formatRupiah(e.subtotal)}</span>
                 </div>
               ))}
+
+              {hasActiveVoucher && (
+                <div className="border-t border-slate-200 pt-2">
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={voucherInput}
+                      onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
+                      placeholder={`Kode voucher (${card.promoCode})`}
+                      className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs uppercase outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleApplyVoucher()}
+                      className="shrink-0 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white"
+                    >
+                      Pakai
+                    </button>
+                  </div>
+                  {!voucherValid && (
+                    <button
+                      type="button"
+                      onClick={() => handleApplyVoucher(card.promoCode)}
+                      className="mt-1 text-[11px] font-semibold text-amber-700 hover:underline"
+                    >
+                      Gunakan voucher: {card.promoCode}
+                    </button>
+                  )}
+                  {voucherMsg && (
+                    <p
+                      className={`mt-1 text-[11px] font-semibold ${
+                        voucherValid ? "text-emerald-700" : "text-red-600"
+                      }`}
+                    >
+                      {voucherMsg}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {cartTotals.discount > 0 && (
+                <div className="flex justify-between text-emerald-700 font-semibold">
+                  <span>Diskon Voucher ({appliedVoucher})</span>
+                  <span>-{formatRupiah(cartTotals.discount)}</span>
+                </div>
+              )}
               {cartTotals.service > 0 && (
                 <div className="flex justify-between text-slate-500">
                   <span>Biaya Layanan ({card.serviceChargePercent}%)</span>
@@ -1336,6 +1483,19 @@ export default function WebsiteRenderer({
             />
           </div>
         </div>
+      )}
+
+      {variantTarget && (
+        <VariantPickerModal
+          productName={variantTarget.name}
+          basePrice={variantTarget.price}
+          groups={variantTarget.variants || []}
+          onClose={() => setVariantTarget(null)}
+          onConfirm={(optionIds) => {
+            addLine(variantTarget.id, optionIds, 1);
+            setVariantTarget(null);
+          }}
+        />
       )}
     </div>
   );

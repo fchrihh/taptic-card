@@ -2,9 +2,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Crown, Lock, ArrowLeft } from "lucide-react";
 import { getSession } from "@/lib/auth";
+import { getPosStaffSession } from "@/lib/pos-auth";
 import { prisma } from "@/lib/prisma";
 import { buildUpgradeWhatsAppUrl, isCardPro } from "@/lib/plans";
+import { parseVariants } from "@/lib/variants";
 import PosApp from "@/components/pos/PosApp";
+import PosPinGate from "@/components/pos/PosPinGate";
 import type { PosCardInfo, PosProduct } from "@/lib/pos";
 
 export const dynamic = "force-dynamic";
@@ -19,17 +22,31 @@ export default async function PosPage({
 }: {
   params: Promise<{ cardId: string }>;
 }) {
-  const session = await getSession();
-  if (!session) redirect("/login");
-
   const { cardId } = await params;
   const card = await prisma.card.findUnique({
     where: { id: cardId },
     include: { products: { orderBy: { sortOrder: "asc" } } },
   });
 
-  if (!card || (card.ownerId !== session.userId && session.role !== "ADMIN")) {
+  if (!card) {
     redirect("/dashboard");
+  }
+
+  const session = await getSession();
+  const isOwner = Boolean(session && (card.ownerId === session.userId || session.role === "ADMIN"));
+  const staffSession = !isOwner && card.posPin.trim() ? await getPosStaffSession(card.id) : null;
+
+  if (!isOwner && !staffSession) {
+    if (card.posPin.trim() && isCardPro(card)) {
+      return (
+        <PosPinGate
+          cardId={card.id}
+          businessName={card.businessName}
+          logoUrl={card.logoUrl}
+        />
+      );
+    }
+    redirect("/login");
   }
 
   if (!isCardPro(card)) {
@@ -84,6 +101,7 @@ export default async function PosPage({
     serviceChargePercent: card.serviceChargePercent,
     receiptFooter: card.receiptFooter,
     receiptPaperWidth: card.receiptPaperWidth,
+    posPin: isOwner ? card.posPin : undefined,
   };
 
   const products: PosProduct[] = card.products.map((p) => ({
@@ -95,14 +113,17 @@ export default async function PosPage({
     imageUrl: p.imageUrl,
     isAvailable: p.isAvailable,
     isFeatured: p.isFeatured,
+    stock: p.stock ?? null,
+    variants: parseVariants(p.variants),
   }));
 
   return (
     <PosApp
       card={info}
       initialProducts={products}
-      userName={session.name}
-      dashboardHref={session.role === "ADMIN" ? "/admin" : "/dashboard"}
+      userName={isOwner ? session!.name : staffSession!.staffName}
+      isStaff={!isOwner}
+      dashboardHref={isOwner && session!.role === "ADMIN" ? "/admin" : "/dashboard"}
     />
   );
 }

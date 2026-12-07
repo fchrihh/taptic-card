@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, Loader2, Printer, Save } from "lucide-react";
+import { Check, CheckCircle2, Copy, KeyRound, Loader2, Printer, Save } from "lucide-react";
 import { printReceipt, type PosCardInfo, type PosOrder } from "@/lib/pos";
 
 export interface PosSettingsValues {
@@ -9,6 +9,7 @@ export interface PosSettingsValues {
   serviceChargePercent: number;
   receiptFooter: string;
   receiptPaperWidth: number;
+  posPin?: string;
 }
 
 export default function PosSettings({
@@ -22,6 +23,8 @@ export default function PosSettings({
   const [service, setService] = useState(String(card.serviceChargePercent));
   const [footer, setFooter] = useState(card.receiptFooter);
   const [paper, setPaper] = useState(card.receiptPaperWidth === 80 ? 80 : 58);
+  const [posPin, setPosPin] = useState(card.posPin || "");
+  const [copiedLink, setCopiedLink] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -37,6 +40,7 @@ export default function PosSettings({
         serviceChargePercent: Math.min(100, Math.max(0, Math.round(Number(service) || 0))),
         receiptFooter: footer.trim(),
         receiptPaperWidth: paper,
+        posPin: posPin.trim(),
       };
       const res = await fetch(`/api/owner/cards/${card.id}/pos/settings`, {
         method: "PATCH",
@@ -166,6 +170,50 @@ export default function PosSettings({
             <p className="text-[11px] text-slate-400">
               Tip: di dialog cetak browser, pilih printer thermal Anda dan set margin ke &quot;None / Tidak ada&quot;.
             </p>
+          </div>
+        </div>
+
+        {/* Staff Cashier PIN */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <h2 className="flex items-center gap-2 text-base font-extrabold">
+            <KeyRound className="h-4 w-4 text-blue-600" />
+            PIN Kasir Khusus Karyawan
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Aktifkan PIN 4–6 digit agar pegawai kasir bisa membuka layar POS ini tanpa perlu
+            mengetahui email/password akun Owner (pegawai tidak bisa mengakses Dashboard atau
+            Pengaturan).
+          </p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                PIN Kasir (4–6 angka, kosongkan untuk nonaktif)
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={posPin}
+                onChange={(e) => setPosPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                placeholder="Contoh: 1234"
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 font-mono text-sm tracking-widest outline-none focus:border-blue-500"
+              />
+            </div>
+            <div className="flex flex-col justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  const link = `${window.location.origin}/pos/${card.id}`;
+                  navigator.clipboard?.writeText(link);
+                  setCopiedLink(true);
+                  setTimeout(() => setCopiedLink(false), 2000);
+                }}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs font-bold text-blue-700 hover:bg-blue-100"
+              >
+                {copiedLink ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                {copiedLink ? "Link Kasir Disalin!" : "Salin Link Login Kasir"}
+              </button>
+            </div>
           </div>
         </div>
 

@@ -6,6 +6,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
+  themeColor: "#2563eb",
 };
 
 const appUrl = getAppBaseUrl();
@@ -49,6 +50,11 @@ export const metadata: Metadata = {
     ],
     shortcut: "/icon-48.png",
     apple: [{ url: "/icon-192.png", sizes: "192x192", type: "image/png" }],
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "TapTic",
   },
 };
 

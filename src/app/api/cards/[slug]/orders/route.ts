@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { isCardPro } from "@/lib/plans";
-import { calcTotals } from "@/lib/pos";
+import { calcTotals, type DiscountType } from "@/lib/pos";
 import { generateOrderCode } from "@/lib/utils";
 import { isEmailConfigured, isValidEmail, sendReceiptEmail } from "@/lib/email";
+import { parseVariants, resolveSelectedVariants } from "@/lib/variants";
 import crypto from "crypto";
 
 const createOrderSchema = z.object({
@@ -14,12 +15,14 @@ const createOrderSchema = z.object({
   orderType: z.enum(["DINE_IN", "TAKEAWAY"]).optional(),
   tableNumber: z.string().max(30).optional().default(""),
   notes: z.string().max(300).optional().default(""),
+  promoCode: z.string().max(50).optional().default(""),
   paymentMethod: z.enum(["QRIS", "CASH"]).default("QRIS"),
   items: z
     .array(
       z.object({
         productId: z.string().min(1),
         quantity: z.number().int().min(1).max(99),
+        variantOptionIds: z.array(z.string()).optional().default([]),
       })
     )
     .min(1, "Keranjang pesanan masih kosong"),
@@ -70,6 +73,8 @@ export async function POST(
     }[] = [];
 
     let itemsSubtotal = 0;
+    const stockUsage = new Map<string, number>();
+
     for (const reqItem of parsed.data.items) {
       const prod = productMap.get(reqItem.productId);
       if (!prod || !prod.isAvailable) {
@@ -78,11 +83,30 @@ export async function POST(
           { status: 400 }
         );
       }
-      const subtotal = prod.price * reqItem.quantity;
+
+      if (prod.stock !== null) {
+        const used = (stockUsage.get(prod.id) || 0) + reqItem.quantity;
+        if (used > prod.stock) {
+          return NextResponse.json(
+            { error: `Stok "${prod.name}" tersisa ${prod.stock} item` },
+            { status: 400 }
+          );
+        }
+        stockUsage.set(prod.id, used);
+      }
+
+      const groups = parseVariants(prod.variants);
+      const resolved = resolveSelectedVariants(groups, reqItem.variantOptionIds);
+      if (!resolved.ok) {
+        return NextResponse.json({ error: `${prod.name}: ${resolved.error}` }, { status: 400 });
+      }
+
+      const unitPrice = prod.price + resolved.extraPrice;
+      const subtotal = unitPrice * reqItem.quantity;
       itemsSubtotal += subtotal;
       orderItems.push({
-        productName: prod.name,
-        price: prod.price,
+        productName: `${prod.name}${resolved.suffix}`.slice(0, 150),
+        price: unitPrice,
         quantity: reqItem.quantity,
         subtotal,
       });
@@ -95,8 +119,42 @@ export async function POST(
       );
     }
 
-    // Tax / service charge configured by the owner are applied to online orders too
+    // Apply promo voucher if valid
+    let appliedPromoCode = "";
+    let discountType: DiscountType = "NONE";
+    let discountValue = 0;
+    const reqPromo = parsed.data.promoCode.trim().toUpperCase();
+    if (reqPromo) {
+      const validPromoCode = card.promoCode.trim().toUpperCase();
+      if (
+        !card.showPromo ||
+        !validPromoCode ||
+        reqPromo !== validPromoCode ||
+        card.promoDiscountType === "NONE" ||
+        card.promoDiscountValue <= 0
+      ) {
+        return NextResponse.json(
+          { error: `Kode voucher "${reqPromo}" tidak valid atau sedang tidak aktif` },
+          { status: 400 }
+        );
+      }
+      if (card.promoMinOrder > 0 && itemsSubtotal < card.promoMinOrder) {
+        return NextResponse.json(
+          {
+            error: `Voucher "${reqPromo}" minimal belanja Rp ${card.promoMinOrder.toLocaleString("id-ID")}`,
+          },
+          { status: 400 }
+        );
+      }
+      appliedPromoCode = validPromoCode;
+      discountType = card.promoDiscountType === "PERCENT" ? "PERCENT" : "NOMINAL";
+      discountValue = card.promoDiscountValue;
+    }
+
+    // Tax / service charge / discount configured by the owner are applied to online orders too
     const totals = calcTotals(itemsSubtotal, {
+      discountType,
+      discountValue,
       servicePercent: card.serviceChargePercent,
       taxPercent: card.taxPercent,
     });
@@ -139,31 +197,48 @@ export async function POST(
     const tableNumber = orderType === "DINE_IN" ? rawTable : "";
     const customerEmail = parsed.data.customerEmail.trim().toLowerCase();
 
-    const order = await prisma.order.create({
-      data: {
-        orderCode,
-        cardId: card.id,
-        source: "ONLINE",
-        orderType,
-        customerName: parsed.data.customerName.trim(),
-        customerPhone: parsed.data.customerPhone.trim(),
-        customerEmail: isValidEmail(customerEmail) ? customerEmail : "",
-        tableNumber,
-        notes: parsed.data.notes.trim(),
-        paymentMethod: parsed.data.paymentMethod,
-        uniqueCode,
-        subtotal: totals.subtotal,
-        serviceAmount: totals.service,
-        taxAmount: totals.tax,
-        totalAmount,
-        status: "PENDING_PAYMENT",
-        items: {
-          create: orderItems,
+    const order = await prisma.$transaction(async (tx) => {
+      for (const [productId, qty] of stockUsage.entries()) {
+        const prod = productMap.get(productId);
+        if (!prod || prod.stock === null) continue;
+        const nextStock = Math.max(0, prod.stock - qty);
+        await tx.productItem.update({
+          where: { id: productId },
+          data: {
+            stock: nextStock,
+            ...(nextStock <= 0 ? { isAvailable: false } : {}),
+          },
+        });
+      }
+
+      return tx.order.create({
+        data: {
+          orderCode,
+          cardId: card.id,
+          source: "ONLINE",
+          orderType,
+          customerName: parsed.data.customerName.trim(),
+          customerPhone: parsed.data.customerPhone.trim(),
+          customerEmail: isValidEmail(customerEmail) ? customerEmail : "",
+          tableNumber,
+          notes: parsed.data.notes.trim(),
+          promoCode: appliedPromoCode,
+          paymentMethod: parsed.data.paymentMethod,
+          uniqueCode,
+          subtotal: totals.subtotal,
+          discountAmount: totals.discount,
+          serviceAmount: totals.service,
+          taxAmount: totals.tax,
+          totalAmount,
+          status: "PENDING_PAYMENT",
+          items: {
+            create: orderItems,
+          },
         },
-      },
-      include: {
-        items: true,
-      },
+        include: {
+          items: true,
+        },
+      });
     });
 
     // Automatically email digital receipt ONLY when the customer explicitly provides a valid email

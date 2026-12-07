@@ -52,6 +52,7 @@ import {
   buildSocialUrl,
   buildDefaultSocialLabel,
 } from "@/lib/socials";
+import { parseVariants, type VariantGroup } from "@/lib/variants";
 
 export interface SocialItem {
   platform: string;
@@ -67,6 +68,8 @@ export interface ProductItemData {
   imageUrl: string;
   isAvailable: boolean;
   isFeatured: boolean;
+  stock: number | null;
+  variants: VariantGroup[];
 }
 
 export interface OwnerCardData {
@@ -95,6 +98,9 @@ export interface OwnerCardData {
   promoTitle: string;
   promoText: string;
   promoCode: string;
+  promoDiscountType: "NONE" | "PERCENT" | "NOMINAL";
+  promoDiscountValue: number;
+  promoMinOrder: number;
   showHours: boolean;
   openTime: string;
   closeTime: string;
@@ -276,6 +282,9 @@ export default function OwnerDashboard({
           promoTitle: current.promoTitle,
           promoText: current.promoText,
           promoCode: current.promoCode,
+          promoDiscountType: current.promoDiscountType,
+          promoDiscountValue: current.promoDiscountValue,
+          promoMinOrder: current.promoMinOrder,
           showHours: current.showHours,
           openTime: current.openTime,
           closeTime: current.closeTime,
@@ -328,6 +337,17 @@ export default function OwnerDashboard({
                 ...data.card,
                 customSlug: data.card.customSlug || "",
                 subdomain: data.card.subdomain || "",
+                products: Array.isArray(data.card.products)
+                  ? data.card.products.map(
+                      (p: ProductItemData & { variants?: string | VariantGroup[] | null }) => ({
+                        ...p,
+                        stock: p.stock ?? null,
+                        variants: Array.isArray(p.variants)
+                          ? p.variants
+                          : parseVariants(p.variants),
+                      })
+                    )
+                  : c.products,
               }
             : c
         )
@@ -410,19 +430,21 @@ export default function OwnerDashboard({
   const tabs: {
     key: TabKey;
     label: string;
+    shortLabel: string;
     icon: React.ReactNode;
     proOnly?: boolean;
     badge?: number;
   }[] = [
-    { key: "profile", label: "Profil & SEO", icon: <Store className="h-4 w-4" /> },
-    { key: "review", label: "Review", icon: <Star className="h-4 w-4" /> },
-    { key: "promo", label: "Promo & QRIS", icon: <Sparkles className="h-4 w-4" />, proOnly: true },
-    { key: "wifi", label: "Wi-Fi", icon: <Wifi className="h-4 w-4" />, proOnly: true },
-    { key: "socials", label: "Sosmed & Kontak", icon: <Share2 className="h-4 w-4" /> },
-    { key: "catalog", label: "Katalog", icon: <ShoppingBag className="h-4 w-4" /> },
+    { key: "profile", label: "Profil & SEO", shortLabel: "Profil", icon: <Store className="h-4 w-4" /> },
+    { key: "review", label: "Review", shortLabel: "Review", icon: <Star className="h-4 w-4" /> },
+    { key: "promo", label: "Promo & QRIS", shortLabel: "Promo", icon: <Sparkles className="h-4 w-4" />, proOnly: true },
+    { key: "wifi", label: "Wi-Fi", shortLabel: "Wi-Fi", icon: <Wifi className="h-4 w-4" />, proOnly: true },
+    { key: "socials", label: "Sosmed & Kontak", shortLabel: "Sosmed", icon: <Share2 className="h-4 w-4" /> },
+    { key: "catalog", label: "Katalog", shortLabel: "Katalog", icon: <ShoppingBag className="h-4 w-4" /> },
     {
       key: "orders",
       label: "Pesanan",
+      shortLabel: "Pesanan",
       icon: <ClipboardList className="h-4 w-4" />,
       proOnly: true,
       badge: pendingOrdersCount,
@@ -438,50 +460,62 @@ export default function OwnerDashboard({
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-24">
-      {/* Header */}
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2.5 sm:gap-3">
+    <div className="min-h-screen bg-slate-50 pb-[calc(6rem+env(safe-area-inset-bottom))]">
+      {/* Header — 1-Row Sleek Mobile App Bar */}
+      <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 px-3.5 py-2.5 sm:px-6 sm:py-3">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <Link href="/" className="shrink-0">
               <img
                 src="/logo-taptic.png"
                 alt="TapTic Card"
-                className="h-8 w-auto object-contain sm:h-10"
+                className="h-7 w-auto object-contain sm:h-10"
               />
             </Link>
-            <div className="border-l border-slate-200 pl-2.5 sm:pl-3">
-              <h1 className="text-sm font-bold text-slate-900 sm:text-base">
+            <div className="min-w-0 border-l border-slate-200 pl-2 sm:pl-3">
+              <h1 className="truncate text-xs font-extrabold text-slate-900 sm:text-base">
                 Dashboard Owner
               </h1>
-              <p className="text-[11px] text-slate-500 sm:text-xs">Halo, {userName}</p>
+              <p className="truncate text-[11px] text-slate-500 sm:text-xs">Halo, {userName}</p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {userRole === "ADMIN" && (
               <Link
                 href="/admin"
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                title="Panel Super Admin"
+                aria-label="Panel Super Admin"
+                className="inline-flex h-9 items-center justify-center gap-1 rounded-xl border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:h-auto sm:py-1.5"
               >
-                <Shield className="h-3.5 w-3.5" /> Admin
+                <Shield className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                <span className="hidden sm:inline">Admin</span>
               </Link>
             )}
             <Link
               href="/profile"
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              title="Profil Akun"
+              aria-label="Profil Akun"
+              className="inline-flex h-9 items-center justify-center gap-1 rounded-xl border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:h-auto sm:py-1.5"
             >
-              <User className="h-3.5 w-3.5" /> Profil
+              <User className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+              <span className="hidden sm:inline">Profil</span>
             </Link>
             <Link
               href="/activate"
-              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+              title="Aktivasi Kartu Baru"
+              aria-label="Aktivasi Kartu Baru"
+              className="inline-flex h-9 items-center justify-center gap-1 rounded-xl border border-blue-200 bg-blue-50 px-2.5 text-xs font-bold text-blue-700 hover:bg-blue-100 sm:h-auto sm:py-1.5"
             >
-              <Plus className="h-3.5 w-3.5" /> Aktivasi Kartu
+              <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+              <span className="hidden sm:inline">Aktivasi Kartu</span>
             </Link>
             <button
+              type="button"
               onClick={handleLogout}
               title="Keluar"
-              className="rounded-lg bg-slate-100 p-2 text-slate-600 hover:bg-slate-200"
+              aria-label="Keluar"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-600 hover:bg-red-50 hover:text-red-600 sm:h-auto sm:w-auto sm:p-2"
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -489,20 +523,33 @@ export default function OwnerDashboard({
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl space-y-5 px-4 pt-5 sm:px-6">
-        {/* Card Selector & Quick Bar */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-            <div className="flex-1">
+      <main className="mx-auto max-w-4xl space-y-3.5 px-3 pt-3.5 sm:space-y-5 sm:px-6 sm:pt-5">
+        {/* Mobile-First Business Hero Card & Symmetrical Quick Actions */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs sm:p-5">
+          {/* Store Identity Row */}
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 sm:h-14 sm:w-14">
+              {current.logoUrl ? (
+                <img
+                  src={current.logoUrl}
+                  alt={current.businessName || "Logo Usaha"}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <Store className="h-6 w-6 text-slate-400" />
+              )}
+            </div>
+
+            <div className="min-w-0 flex-1">
               {cards.length > 1 ? (
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-500">
-                    Pilih Kartu yang Ingin Diedit:
+                  <label className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                    Pilih Usaha / Kartu ({cards.length})
                   </label>
                   <select
                     value={selectedIdx}
                     onChange={(e) => setSelectedIdx(Number(e.target.value))}
-                    className="w-full max-w-xs rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-900"
+                    className="w-full rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-sm font-bold text-slate-900 outline-none focus:border-blue-500"
                   >
                     {cards.map((c, idx) => (
                       <option key={c.id} value={idx}>
@@ -512,143 +559,201 @@ export default function OwnerDashboard({
                   </select>
                 </div>
               ) : (
-                <div>
-                  <div className="text-lg font-bold text-slate-900">
-                    {current.businessName || "Kartu Bisnis Anda"}
+                <>
+                  <div className="flex items-center gap-2">
+                    <h2 className="truncate text-base font-extrabold text-slate-900 sm:text-lg">
+                      {current.businessName || "Kartu Bisnis Anda"}
+                    </h2>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                        isPro
+                          ? "bg-amber-100 text-amber-800"
+                          : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {isPro ? "PRO" : "BASIC"}
+                    </span>
                   </div>
-                  <div className="font-mono text-xs text-slate-500">/c/{current.slug}</div>
-                </div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] text-slate-500">
+                    <span>/c/{publicSlug}</span>
+                    {isPro && current.subdomain && (
+                      <span className="truncate text-indigo-600">
+                        • {current.subdomain}.taptic.my.id
+                      </span>
+                    )}
+                  </div>
+                </>
               )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {isPro ? (
-                <div className="flex items-center gap-3 rounded-xl bg-slate-50 px-3.5 py-2 text-xs">
-                  <div>
-                    <span className="text-slate-500">Total Tap:</span>{" "}
-                    <strong className="text-slate-900">{current.viewsCount}</strong>
-                  </div>
-                  <span className="text-slate-300">|</span>
-                  <div>
-                    <span className="text-slate-500">Klik Review:</span>{" "}
-                    <strong className="text-amber-600">{current.reviewClicks}</strong>
-                  </div>
-                </div>
-              ) : (
-                <a
-                  href={upgradeWaUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100"
-                >
-                  <Lock className="h-3.5 w-3.5" /> Statistik (PRO)
-                </a>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setShowQr(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                <QrCode className="h-4 w-4" /> QR
-              </button>
-
-              <Link
-                href={`/builder/${current.id}`}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-              >
-                <Globe className="h-4 w-4" /> Website Builder
-                {!isPro && <Lock className="h-3 w-3 opacity-80" />}
-              </Link>
-              <Link
-                href={`/pos/${current.id}`}
-                target="_blank"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
-              >
-                <ShoppingCart className="h-4 w-4" /> Kasir POS
-                {!isPro && <Lock className="h-3 w-3 opacity-80" />}
-              </Link>
-              <Link
-                href={`/c/${publicSlug}`}
-                target="_blank"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
-              >
-                <Eye className="h-4 w-4" /> Lihat Kartu
-                <ExternalLink className="h-3.5 w-3.5" />
-              </Link>
             </div>
           </div>
 
-          {/* Detailed Analytics Row (PRO) */}
-          {isPro && (
-            <div className="mt-4 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3 text-center sm:grid-cols-5">
-              <div className="rounded-xl bg-slate-50 px-2 py-2">
-                <div className="text-[10px] font-medium text-slate-500">Tap</div>
-                <div className="text-sm font-extrabold text-slate-900">{current.viewsCount}</div>
+          {/* Symmetrical 2x2 Action Grid on Mobile, 4-Column Row on Desktop */}
+          <div className="mt-3.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Link
+              href={`/pos/${current.id}`}
+              target="_blank"
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white shadow-2xs transition active:scale-[0.98] hover:bg-emerald-700"
+            >
+              <ShoppingCart className="h-4 w-4 shrink-0" />
+              <span>Kasir POS</span>
+              {!isPro && <Lock className="h-3 w-3 opacity-80" />}
+            </Link>
+
+            <Link
+              href={`/builder/${current.id}`}
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2.5 text-xs font-bold text-white shadow-2xs transition active:scale-[0.98] hover:bg-indigo-700"
+            >
+              <Globe className="h-4 w-4 shrink-0" />
+              <span className="truncate">Website</span>
+              {!isPro && <Lock className="h-3 w-3 opacity-80" />}
+            </Link>
+
+            <Link
+              href={`/c/${publicSlug}`}
+              target="_blank"
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2.5 text-xs font-bold text-white shadow-2xs transition active:scale-[0.98] hover:bg-slate-800"
+            >
+              <Eye className="h-4 w-4 shrink-0" />
+              <span>Lihat Kartu</span>
+              <ExternalLink className="h-3 w-3 opacity-80" />
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => setShowQr(true)}
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-bold text-slate-800 transition active:scale-[0.98] hover:bg-slate-100"
+            >
+              <QrCode className="h-4 w-4 shrink-0 text-blue-600" />
+              <span>QR Kartu</span>
+            </button>
+          </div>
+
+          {/* Detailed Analytics Strip — Clean 1-Row 5-Tile Grid on All Devices */}
+          {isPro ? (
+            <div className="mt-3.5 grid grid-cols-5 gap-1.5 border-t border-slate-100 pt-3 text-center sm:gap-2">
+              <div className="rounded-xl bg-slate-50 px-1 py-2 sm:px-2">
+                <div className="text-[10px] font-semibold text-slate-500">Tap</div>
+                <div className="mt-0.5 text-sm font-extrabold text-slate-900 sm:text-base">
+                  {current.viewsCount}
+                </div>
               </div>
-              <div className="rounded-xl bg-amber-50/70 px-2 py-2">
-                <div className="text-[10px] font-medium text-amber-700">Review</div>
-                <div className="text-sm font-extrabold text-amber-700">{current.reviewClicks}</div>
+              <div className="rounded-xl bg-amber-50/80 px-1 py-2 sm:px-2">
+                <div className="text-[10px] font-semibold text-amber-700">Review</div>
+                <div className="mt-0.5 text-sm font-extrabold text-amber-700 sm:text-base">
+                  {current.reviewClicks}
+                </div>
               </div>
-              <div className="rounded-xl bg-emerald-50/70 px-2 py-2">
-                <div className="text-[10px] font-medium text-emerald-700">WhatsApp</div>
-                <div className="text-sm font-extrabold text-emerald-700">
+              <div className="rounded-xl bg-emerald-50/80 px-1 py-2 sm:px-2">
+                <div className="text-[10px] font-semibold text-emerald-700">WA</div>
+                <div className="mt-0.5 text-sm font-extrabold text-emerald-700 sm:text-base">
                   {current.whatsappClicks}
                 </div>
               </div>
-              <div className="rounded-xl bg-blue-50/70 px-2 py-2">
-                <div className="text-[10px] font-medium text-blue-700">Sosmed</div>
-                <div className="text-sm font-extrabold text-blue-700">{current.socialClicks}</div>
+              <div className="rounded-xl bg-blue-50/80 px-1 py-2 sm:px-2">
+                <div className="text-[10px] font-semibold text-blue-700">Sosmed</div>
+                <div className="mt-0.5 text-sm font-extrabold text-blue-700 sm:text-base">
+                  {current.socialClicks}
+                </div>
               </div>
-              <div className="rounded-xl bg-rose-50/70 px-2 py-2">
-                <div className="text-[10px] font-medium text-rose-700">Maps</div>
-                <div className="text-sm font-extrabold text-rose-700">{current.mapsClicks}</div>
+              <div className="rounded-xl bg-rose-50/80 px-1 py-2 sm:px-2">
+                <div className="text-[10px] font-semibold text-rose-700">Maps</div>
+                <div className="mt-0.5 text-sm font-extrabold text-rose-700 sm:text-base">
+                  {current.mapsClicks}
+                </div>
               </div>
+            </div>
+          ) : (
+            <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs">
+              <span className="text-slate-500">
+                Total Tap: <strong className="text-slate-900">{current.viewsCount}</strong>
+              </span>
+              <a
+                href={upgradeWaUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-bold text-amber-700 hover:underline"
+              >
+                <Lock className="h-3 w-3" /> Buka Statistik Lengkap (PRO)
+              </a>
             </div>
           )}
         </div>
 
-        {/* Plan Status Banner */}
+        {/* Plan Status Banner — Compact on Normal PRO, Prominent when Expiring <=7d or BASIC */}
         <div
-          className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center ${
-            isPro
-              ? "border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50/60"
+          className={`flex flex-col justify-between gap-2.5 rounded-2xl border p-3.5 sm:flex-row sm:items-center sm:p-4 ${
+            isPro && remainingDays !== null && remainingDays <= 3
+              ? "border-red-300 bg-gradient-to-r from-red-50 to-orange-50"
+              : isPro && remainingDays !== null && remainingDays <= 7
+              ? "border-orange-300 bg-gradient-to-r from-orange-50 to-amber-50"
+              : isPro
+              ? "border-amber-200/80 bg-gradient-to-r from-amber-50/80 to-orange-50/40"
               : "border-slate-200 bg-white"
           }`}
         >
           <div className="flex items-center gap-3">
             <div
-              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                isPro ? "bg-amber-500 text-white" : "bg-slate-100 text-slate-500"
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl sm:h-10 sm:w-10 ${
+                isPro && remainingDays !== null && remainingDays <= 3
+                  ? "bg-red-600 text-white"
+                  : isPro
+                  ? "bg-amber-500 text-white"
+                  : "bg-slate-100 text-slate-500"
               }`}
             >
-              <Crown className="h-5 w-5" />
+              <Crown className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
-            <div>
+            <div className="min-w-0 flex-1">
               {isPro ? (
                 <>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-extrabold text-amber-950">TapTic PRO Aktif</span>
-                    <span className="rounded-full bg-amber-200/80 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`text-xs font-extrabold sm:text-sm ${
+                        remainingDays !== null && remainingDays <= 3
+                          ? "text-red-900"
+                          : "text-amber-950"
+                      }`}
+                    >
+                      {remainingDays !== null && remainingDays <= 7
+                        ? "Segera Perpanjang PRO!"
+                        : "TapTic PRO Aktif"}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        remainingDays !== null && remainingDays <= 3
+                          ? "bg-red-600 text-white"
+                          : remainingDays !== null && remainingDays <= 7
+                          ? "bg-orange-500 text-white"
+                          : "bg-amber-200/80 text-amber-900"
+                      }`}
+                    >
                       {remainingDays !== null ? `Sisa ${remainingDays} hari` : "Lifetime"}
                     </span>
                   </div>
-                  <p className="text-xs text-amber-800/80">
-                    Semua fitur terbuka: Wi-Fi QR, Katalog & Sosmed Unlimited, Tema Premium, &
-                    Statistik.
+                  <p
+                    className={`mt-0.5 text-[11px] leading-snug sm:text-xs ${
+                      remainingDays !== null && remainingDays <= 3
+                        ? "text-red-700"
+                        : "text-amber-800/80"
+                    }`}
+                  >
+                    {remainingDays !== null && remainingDays <= 7
+                      ? `Berakhir ${remainingDays} hari lagi. Perpanjang agar Website, POS & QRIS tetap aktif.`
+                      : "Semua fitur PRO aktif penuh (POS, Website, QRIS Dinamis & Unlimited Katalog)."}
                   </p>
                 </>
               ) : (
                 <>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-extrabold text-slate-900">Paket BASIC</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-extrabold text-slate-900 sm:text-sm">
+                      Paket BASIC
+                    </span>
                     <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
                       Gratis Selamanya
                     </span>
                   </div>
-                  <p className="text-xs text-slate-500">
-                    Maks. 2 Sosmed & 5 Katalog. Upgrade ke PRO untuk buka Wi-Fi QR, Unlimited
-                    Katalog, Tema Premium & Statistik!
+                  <p className="mt-0.5 text-[11px] leading-snug text-slate-500 sm:text-xs">
+                    Maks. 2 Sosmed &amp; 5 Katalog. Upgrade ke PRO untuk buka POS, Website &amp; QRIS Dinamis!
                   </p>
                 </>
               )}
@@ -660,63 +765,87 @@ export default function OwnerDashboard({
               href={upgradeWaUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold shadow-xs transition ${
+              className={`inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold shadow-2xs transition sm:w-auto sm:py-2.5 ${
                 isPro
                   ? "border border-amber-300 bg-white text-amber-900 hover:bg-amber-50"
                   : "bg-amber-500 text-white hover:bg-amber-600"
               }`}
             >
               <Crown className="h-3.5 w-3.5" />
-              {isPro ? "Perpanjang PRO via WA" : "Upgrade ke PRO via WA"}
+              {isPro ? "Perpanjang PRO" : "Upgrade ke PRO"}
             </a>
           )}
         </div>
 
-        {/* Alerts */}
-        {toast && (
-          <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            {toast}
-          </div>
-        )}
-        {error && (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            {error}
-          </div>
-        )}
-
-        {/* Navigation Tabs */}
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
-          {tabs.map((tab) => {
-            const active = activeTab === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setActiveTab(tab.key)}
-                className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
-                  active
-                    ? "bg-blue-600 text-white shadow-xs"
-                    : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
-                }`}
-              >
-                {tab.icon}
-                {tab.label}
-                {tab.badge && tab.badge > 0 ? (
-                  <span className="rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
-                    {tab.badge}
+        {/* Navigation Menu — Zero-Scroll 4-Col App Grid on Mobile, Sleek Horizontal Bar on Desktop */}
+        <div>
+          {/* Mobile Grid Navigation */}
+          <div className="grid grid-cols-4 gap-1.5 sm:hidden">
+            {tabs.map((tab) => {
+              const active = activeTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setActiveTab(tab.key)}
+                  className={`relative flex flex-col items-center justify-center gap-1 rounded-2xl border px-1.5 py-2.5 text-center transition active:scale-[0.97] ${
+                    active
+                      ? "border-blue-600 bg-blue-600 text-white shadow-sm"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  <span className={active ? "text-white" : "text-slate-500"}>{tab.icon}</span>
+                  <span className="w-full truncate text-[11px] font-bold leading-tight">
+                    {tab.shortLabel}
                   </span>
-                ) : null}
-                {tab.proOnly && !isPro && (
-                  <Lock className="h-3 w-3 opacity-70" />
-                )}
-              </button>
-            );
-          })}
+                  {tab.badge && tab.badge > 0 ? (
+                    <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-extrabold leading-none text-white">
+                      {tab.badge}
+                    </span>
+                  ) : null}
+                  {tab.proOnly && !isPro && (
+                    <Lock
+                      className={`absolute right-1.5 top-1.5 h-2.5 w-2.5 ${
+                        active ? "text-white/80" : "text-amber-500"
+                      }`}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Desktop Horizontal Tabs */}
+          <div className="no-scrollbar hidden gap-1.5 overflow-x-auto pb-1 sm:flex">
+            {tabs.map((tab) => {
+              const active = activeTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setActiveTab(tab.key)}
+                  className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
+                    active
+                      ? "bg-blue-600 text-white shadow-xs"
+                      : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                  }`}
+                >
+                  {tab.icon}
+                  {tab.label}
+                  {tab.badge && tab.badge > 0 ? (
+                    <span className="rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                      {tab.badge}
+                    </span>
+                  ) : null}
+                  {tab.proOnly && !isPro && <Lock className="h-3 w-3 opacity-70" />}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Tab Content Panel */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6">
           {/* TAB 1: PROFIL & TAMPILAN */}
           {activeTab === "profile" && (
             <div className="space-y-5">
@@ -1306,6 +1435,77 @@ export default function OwnerDashboard({
                         className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
                       />
                     </div>
+
+                    {/* Auto-Apply Voucher Discount in Online Checkout */}
+                    <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3.5 space-y-3">
+                      <div className="text-xs font-bold text-amber-950">
+                        Diskon Voucher Otomatis di Checkout Online (Opsional)
+                      </div>
+                      <p className="text-[11px] text-amber-800">
+                        Jika Kode Voucher diisi di atas dan Tipe Diskon diaktifkan, pelanggan dapat
+                        memasukkan kode voucher tersebut di keranjang belanja untuk langsung mendapat
+                        potongan harga.
+                      </p>
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        <div>
+                          <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                            Tipe Diskon
+                          </label>
+                          <select
+                            value={current.promoDiscountType}
+                            onChange={(e) =>
+                              updateCurrent({
+                                promoDiscountType: e.target.value as "NONE" | "PERCENT" | "NOMINAL",
+                              })
+                            }
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500"
+                          >
+                            <option value="NONE">Tidak Aktif (Info Saja)</option>
+                            <option value="PERCENT">Persen (%)</option>
+                            <option value="NOMINAL">Potongan Rupiah (Rp)</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                            {current.promoDiscountType === "PERCENT"
+                              ? "Nilai Diskon (%)"
+                              : "Nominal Diskon (Rp)"}
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={current.promoDiscountType === "PERCENT" ? 100 : 100000000}
+                            disabled={current.promoDiscountType === "NONE"}
+                            value={current.promoDiscountValue}
+                            onChange={(e) =>
+                              updateCurrent({
+                                promoDiscountValue: Math.max(0, Number(e.target.value) || 0),
+                              })
+                            }
+                            placeholder={current.promoDiscountType === "PERCENT" ? "10" : "5000"}
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 disabled:bg-slate-100"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                            Minimal Belanja (Rp)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            disabled={current.promoDiscountType === "NONE"}
+                            value={current.promoMinOrder}
+                            onChange={(e) =>
+                              updateCurrent({
+                                promoMinOrder: Math.max(0, Number(e.target.value) || 0),
+                              })
+                            }
+                            placeholder="0 (tanpa minimal)"
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 disabled:bg-slate-100"
+                          />
+                        </div>
+                      </div>
+                    </div>
                   </div>
 
                   {/* QRIS & Bank Section */}
@@ -1681,7 +1881,7 @@ export default function OwnerDashboard({
                         className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3"
                       >
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                          {/* Platform icon + selector */}
+                          {/* Platform icon + selector (+ inline delete on mobile) */}
                           <div className="flex items-center gap-2 sm:w-48">
                             <SocialIcon platform={item.platform} size="sm" />
                             <select
@@ -1697,7 +1897,7 @@ export default function OwnerDashboard({
                                 };
                                 updateCurrent({ socials: next });
                               }}
-                              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800"
+                              className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800"
                             >
                               {SOCIAL_PLATFORMS.map((p) => (
                                 <option key={p.value} value={p.value}>
@@ -1705,12 +1905,32 @@ export default function OwnerDashboard({
                                 </option>
                               ))}
                             </select>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                askConfirm({
+                                  title: "Hapus Akun Sosial Media?",
+                                  description: `Tautan ${cfg.name}${item.label ? ` (${item.label})` : ""} akan dihapus dari daftar sosial media Anda.`,
+                                  confirmLabel: "Ya, Hapus",
+                                  variant: "danger",
+                                  icon: "trash",
+                                  onConfirm: () => {
+                                    const next = current.socials.filter((_, i) => i !== idx);
+                                    updateCurrent({ socials: next });
+                                  },
+                                })
+                              }
+                              title="Hapus akun ini"
+                              className="flex shrink-0 items-center justify-center rounded-lg border border-red-200 bg-white p-2 text-red-600 hover:bg-red-50 sm:hidden"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
                           </div>
 
                           {/* Template Username / Domain Input */}
                           <div className="flex flex-1 items-center overflow-hidden rounded-lg border border-slate-300 bg-white focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/20">
                             {cfg.prefix && (
-                              <span className="shrink-0 select-none border-r border-slate-200 bg-slate-100 px-2.5 py-2 text-xs font-medium text-slate-500">
+                              <span className="max-w-[125px] shrink-0 truncate select-none border-r border-slate-200 bg-slate-100 px-2 py-2 text-[11px] font-medium text-slate-500 sm:max-w-none sm:px-2.5 sm:text-xs">
                                 {cfg.prefix}
                               </span>
                             )}
@@ -1735,7 +1955,7 @@ export default function OwnerDashboard({
                             />
                           </div>
 
-                          {/* Delete button */}
+                          {/* Delete button (desktop) */}
                           <button
                             type="button"
                             onClick={() =>
@@ -1752,7 +1972,7 @@ export default function OwnerDashboard({
                               })
                             }
                             title="Hapus akun ini"
-                            className="flex items-center justify-center rounded-lg border border-red-200 bg-white p-2 text-red-600 hover:bg-red-50"
+                            className="hidden items-center justify-center rounded-lg border border-red-200 bg-white p-2 text-red-600 hover:bg-red-50 sm:flex"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -2098,7 +2318,7 @@ export default function OwnerDashboard({
                       className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                     />
 
-                    <div className="flex flex-wrap gap-4 text-xs font-medium text-slate-700">
+                    <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-slate-700">
                       <label className="inline-flex cursor-pointer items-center gap-1.5">
                         <input
                           type="checkbox"
@@ -2125,6 +2345,216 @@ export default function OwnerDashboard({
                         />
                         Menu Favorit / Best Seller
                       </label>
+
+                      {/* Optional Auto-Stock */}
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-semibold text-slate-500">Stok:</span>
+                        <input
+                          type="number"
+                          min={0}
+                          value={prod.stock === null || prod.stock === undefined ? "" : prod.stock}
+                          onChange={(e) => {
+                            const raw = e.target.value.trim();
+                            const next = [...current.products];
+                            const val = raw === "" ? null : Math.max(0, Number(raw) || 0);
+                            next[idx] = {
+                              ...next[idx],
+                              stock: val,
+                              ...(val === 0 ? { isAvailable: false } : {}),
+                            };
+                            updateCurrent({ products: next });
+                          }}
+                          placeholder="∞ Unlimited"
+                          className="w-24 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs outline-none focus:border-blue-500"
+                        />
+                        {prod.stock !== null && prod.stock !== undefined && prod.stock <= 5 && (
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              prod.stock === 0
+                                ? "bg-red-100 text-red-700"
+                                : "bg-amber-100 text-amber-800"
+                            }`}
+                          >
+                            {prod.stock === 0 ? "Habis" : `Menipis (${prod.stock})`}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Product Variants / Toppings Editor */}
+                    <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-slate-700">
+                          Varian &amp; Topping Menu ({prod.variants?.length || 0} grup)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = [...current.products];
+                            const groups = [...(prod.variants || [])];
+                            const gid = `grp-${Date.now()}-${groups.length + 1}`;
+                            groups.push({
+                              id: gid,
+                              name: "Pilihan Varian",
+                              required: true,
+                              multiple: false,
+                              options: [
+                                { id: `${gid}-1`, label: "Regular", priceDelta: 0 },
+                                { id: `${gid}-2`, label: "Large", priceDelta: 5000 },
+                              ],
+                            });
+                            next[idx] = { ...next[idx], variants: groups };
+                            updateCurrent({ products: next });
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-200"
+                        >
+                          <Plus className="h-3 w-3" /> Tambah Grup Varian
+                        </button>
+                      </div>
+
+                      {(prod.variants || []).map((grp, gIdx) => (
+                        <div
+                          key={grp.id || gIdx}
+                          className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5"
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            <input
+                              type="text"
+                              value={grp.name}
+                              onChange={(e) => {
+                                const next = [...current.products];
+                                const groups = [...(prod.variants || [])];
+                                groups[gIdx] = { ...groups[gIdx], name: e.target.value };
+                                next[idx] = { ...next[idx], variants: groups };
+                                updateCurrent({ products: next });
+                              }}
+                              placeholder="Nama grup (misal: Suhu, Ukuran, Topping)"
+                              className="min-w-[140px] flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold"
+                            />
+                            <label className="inline-flex items-center gap-1 text-[11px] text-slate-600">
+                              <input
+                                type="checkbox"
+                                checked={grp.required}
+                                onChange={(e) => {
+                                  const next = [...current.products];
+                                  const groups = [...(prod.variants || [])];
+                                  groups[gIdx] = { ...groups[gIdx], required: e.target.checked };
+                                  next[idx] = { ...next[idx], variants: groups };
+                                  updateCurrent({ products: next });
+                                }}
+                              />
+                              Wajib
+                            </label>
+                            <label className="inline-flex items-center gap-1 text-[11px] text-slate-600">
+                              <input
+                                type="checkbox"
+                                checked={grp.multiple}
+                                onChange={(e) => {
+                                  const next = [...current.products];
+                                  const groups = [...(prod.variants || [])];
+                                  groups[gIdx] = { ...groups[gIdx], multiple: e.target.checked };
+                                  next[idx] = { ...next[idx], variants: groups };
+                                  updateCurrent({ products: next });
+                                }}
+                              />
+                              Pilih Banyak
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = [...current.products];
+                                const groups = (prod.variants || []).filter((_, i) => i !== gIdx);
+                                next[idx] = { ...next[idx], variants: groups };
+                                updateCurrent({ products: next });
+                              }}
+                              className="rounded p-1 text-red-500 hover:bg-red-50"
+                              title="Hapus grup varian"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+
+                          <div className="space-y-1.5">
+                            {grp.options.map((opt, oIdx) => (
+                              <div key={opt.id || oIdx} className="flex items-center gap-1.5">
+                                <input
+                                  type="text"
+                                  value={opt.label}
+                                  onChange={(e) => {
+                                    const next = [...current.products];
+                                    const groups = [...(prod.variants || [])];
+                                    const opts = [...groups[gIdx].options];
+                                    opts[oIdx] = { ...opts[oIdx], label: e.target.value };
+                                    groups[gIdx] = { ...groups[gIdx], options: opts };
+                                    next[idx] = { ...next[idx], variants: groups };
+                                    updateCurrent({ products: next });
+                                  }}
+                                  placeholder="Pilihan (misal: Dingin / Keju)"
+                                  className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs"
+                                />
+                                <div className="flex items-center rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs">
+                                  <span className="mr-1 text-slate-400">+Rp</span>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    value={opt.priceDelta}
+                                    onChange={(e) => {
+                                      const next = [...current.products];
+                                      const groups = [...(prod.variants || [])];
+                                      const opts = [...groups[gIdx].options];
+                                      opts[oIdx] = {
+                                        ...opts[oIdx],
+                                        priceDelta: Math.max(0, Number(e.target.value) || 0),
+                                      };
+                                      groups[gIdx] = { ...groups[gIdx], options: opts };
+                                      next[idx] = { ...next[idx], variants: groups };
+                                      updateCurrent({ products: next });
+                                    }}
+                                    className="w-16 outline-none"
+                                  />
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const next = [...current.products];
+                                    const groups = [...(prod.variants || [])];
+                                    groups[gIdx] = {
+                                      ...groups[gIdx],
+                                      options: groups[gIdx].options.filter((_, i) => i !== oIdx),
+                                    };
+                                    next[idx] = { ...next[idx], variants: groups };
+                                    updateCurrent({ products: next });
+                                  }}
+                                  className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-500"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              </div>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = [...current.products];
+                                const groups = [...(prod.variants || [])];
+                                const opts = [
+                                  ...groups[gIdx].options,
+                                  {
+                                    id: `${grp.id}-${Date.now()}-${groups[gIdx].options.length + 1}`,
+                                    label: "",
+                                    priceDelta: 0,
+                                  },
+                                ];
+                                groups[gIdx] = { ...groups[gIdx], options: opts };
+                                next[idx] = { ...next[idx], variants: groups };
+                                updateCurrent({ products: next });
+                              }}
+                              className="text-[11px] font-semibold text-blue-600 hover:underline"
+                            >
+                              + Tambah Pilihan
+                            </button>
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 ))}
@@ -2145,6 +2575,8 @@ export default function OwnerDashboard({
                           imageUrl: "",
                           isAvailable: true,
                           isFeatured: false,
+                          stock: null,
+                          variants: [],
                         },
                       ],
                     })
@@ -2212,23 +2644,41 @@ export default function OwnerDashboard({
         </div>
       </main>
 
-      {/* Sticky Save Footer */}
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 p-3 backdrop-blur">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-1 sm:px-3">
-          <p className="hidden text-xs text-slate-500 sm:block">
-            Setiap perubahan langsung tampil di halaman kartu publik Anda.
-          </p>
-          <button
-            type="button"
-            disabled={saving || uploading}
-            onClick={handleSave}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-bold text-white shadow-sm hover:bg-blue-700 disabled:opacity-60 sm:w-auto"
-          >
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            {saving ? "Menyimpan..." : "Simpan Perubahan"}
-          </button>
+      {/* Floating Toast / Error Pill (always visible near thumb on mobile) */}
+      {(toast || error) && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-4">
+          {toast ? (
+            <div className="pointer-events-auto flex max-w-md items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg sm:text-sm">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <span>{toast}</span>
+            </div>
+          ) : (
+            <div className="pointer-events-auto max-w-md rounded-2xl border border-red-200 bg-red-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg sm:text-sm">
+              {error}
+            </div>
+          )}
         </div>
-      </div>
+      )}
+
+      {/* Sticky Save Footer (hidden on Orders tab which auto-saves) */}
+      {activeTab !== "orders" && (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200/90 bg-white/95 px-3 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-4px_20px_-6px_rgba(15,23,42,0.08)] backdrop-blur-md">
+          <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 sm:px-3">
+            <p className="hidden text-xs text-slate-500 sm:block">
+              Setiap perubahan langsung tampil di halaman kartu publik Anda.
+            </p>
+            <button
+              type="button"
+              disabled={saving || uploading}
+              onClick={handleSave}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-extrabold text-white shadow-sm transition active:scale-[0.99] hover:bg-blue-700 disabled:opacity-60 sm:w-auto"
+            >
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              {saving ? "Menyimpan..." : "Simpan Perubahan"}
+            </button>
+          </div>
+        </div>
+      )}
 
       {showQr && (
         <QrModal

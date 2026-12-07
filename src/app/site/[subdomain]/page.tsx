@@ -3,6 +3,7 @@ import { AlertCircle, Ban } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { isCardPro } from "@/lib/plans";
 import { isValidQrisPayload } from "@/lib/qris";
+import { parseVariants } from "@/lib/variants";
 import { getAppBaseUrl } from "@/lib/utils";
 import { parseWebsiteConfig, type BlogBlock, type FaqBlock } from "@/lib/website";
 import WebsiteRenderer from "@/components/website/WebsiteRenderer";
@@ -207,6 +208,11 @@ export default async function SubdomainWebsitePage({
     promoTitle: card.promoTitle,
     promoText: card.promoText,
     promoCode: card.promoCode,
+    promoDiscountType: (card.promoDiscountType === "PERCENT" || card.promoDiscountType === "NOMINAL"
+      ? card.promoDiscountType
+      : "NONE") as "NONE" | "PERCENT" | "NOMINAL",
+    promoDiscountValue: card.promoDiscountValue,
+    promoMinOrder: card.promoMinOrder,
     showHours: card.showHours,
     openTime: card.openTime,
     closeTime: card.closeTime,
@@ -251,6 +257,8 @@ export default async function SubdomainWebsitePage({
       imageUrl: p.imageUrl,
       isAvailable: p.isAvailable,
       isFeatured: p.isFeatured,
+      stock: p.stock ?? null,
+      variants: parseVariants(p.variants),
     })),
   };
 

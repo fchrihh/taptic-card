@@ -14,8 +14,10 @@ import {
   MessageCircle,
   Mail,
   Send,
+  Bluetooth,
 } from "lucide-react";
 import { generateDynamicQris, isValidQrisPayload } from "@/lib/qris";
+import { isBluetoothPrintSupported, printReceiptBluetooth } from "@/lib/thermal-bt";
 import {
   PAYMENT_LABELS,
   buildReceiptText,
@@ -266,6 +268,25 @@ export function PaidModal({
   const [emailInput, setEmailInput] = useState(order.customerEmail || "");
   const [sendingEmail, setSendingEmail] = useState(false);
   const [emailStatus, setEmailStatus] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [btPrinting, setBtPrinting] = useState(false);
+  const [btStatus, setBtStatus] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const btSupported = isBluetoothPrintSupported();
+
+  async function handleBluetoothPrint() {
+    setBtPrinting(true);
+    setBtStatus(null);
+    try {
+      const printerName = await printReceiptBluetooth(order, card);
+      setBtStatus({ type: "ok", text: `Berhasil dicetak ke ${printerName}` });
+    } catch (err) {
+      setBtStatus({
+        type: "err",
+        text: err instanceof Error ? err.message : "Gagal mencetak via Bluetooth",
+      });
+    } finally {
+      setBtPrinting(false);
+    }
+  }
 
   async function handleSendEmail(e: React.FormEvent) {
     e.preventDefault();
@@ -366,8 +387,32 @@ export function PaidModal({
             onClick={() => printReceipt(order, card)}
             className="flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-bold text-white hover:bg-slate-800"
           >
-            <Printer className="h-4 w-4" /> Cetak Struk
+            <Printer className="h-4 w-4" /> Cetak Struk (Browser / USB)
           </button>
+          {btSupported && (
+            <button
+              type="button"
+              disabled={btPrinting}
+              onClick={handleBluetoothPrint}
+              className="flex items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-bold text-blue-700 hover:bg-blue-100 disabled:opacity-60"
+            >
+              {btPrinting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Bluetooth className="h-4 w-4" />
+              )}
+              {btPrinting ? "Mencetak Bluetooth..." : "Cetak Thermal Bluetooth"}
+            </button>
+          )}
+          {btStatus && (
+            <p
+              className={`text-[11px] font-semibold ${
+                btStatus.type === "ok" ? "text-emerald-700" : "text-red-600"
+              }`}
+            >
+              {btStatus.text}
+            </p>
+          )}
           {wa && (
             <a
               href={`https://wa.me/${wa}?text=${encodeURIComponent(buildReceiptText(order, card))}`}

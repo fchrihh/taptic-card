@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requirePosAccess } from "@/lib/pos-auth";
 import { calcTotals } from "@/lib/pos";
 import { generateOrderCode } from "@/lib/utils";
+import { parseVariants, resolveSelectedVariants } from "@/lib/variants";
 
 const createPosOrderSchema = z
   .object({
@@ -12,6 +13,7 @@ const createPosOrderSchema = z
         z.object({
           productId: z.string().min(1),
           quantity: z.number().int().min(1).max(999),
+          variantOptionIds: z.array(z.string()).optional().default([]),
         })
       )
       .default([]),
@@ -64,6 +66,7 @@ export async function POST(
     const productMap = new Map(products.map((p) => [p.id, p]));
 
     const lines: { productName: string; price: number; quantity: number; subtotal: number }[] = [];
+    const stockUsage = new Map<string, number>();
 
     for (const it of d.items) {
       const p = productMap.get(it.productId);
@@ -76,11 +79,28 @@ export async function POST(
       if (!p.isAvailable) {
         return NextResponse.json({ error: `${p.name} sedang habis` }, { status: 400 });
       }
+      if (p.stock !== null) {
+        const used = (stockUsage.get(p.id) || 0) + it.quantity;
+        if (used > p.stock) {
+          return NextResponse.json(
+            { error: `Stok "${p.name}" hanya tersisa ${p.stock}` },
+            { status: 400 }
+          );
+        }
+        stockUsage.set(p.id, used);
+      }
+
+      const groups = parseVariants(p.variants);
+      const resolved = resolveSelectedVariants(groups, it.variantOptionIds);
+      if (!resolved.ok) {
+        return NextResponse.json({ error: `${p.name}: ${resolved.error}` }, { status: 400 });
+      }
+      const unitPrice = p.price + resolved.extraPrice;
       lines.push({
-        productName: p.name,
-        price: p.price,
+        productName: `${p.name}${resolved.suffix}`.slice(0, 150),
+        price: unitPrice,
         quantity: it.quantity,
-        subtotal: p.price * it.quantity,
+        subtotal: unitPrice * it.quantity,
       });
     }
 
@@ -123,32 +143,47 @@ export async function POST(
       orderCode = generateOrderCode();
     }
 
-    const order = await prisma.order.create({
-      data: {
-        orderCode,
-        cardId: id,
-        source: "POS",
-        orderType: d.orderType,
-        customerName: d.customerName.trim() || "Pelanggan",
-        customerPhone: d.customerPhone.trim(),
-        customerEmail: d.customerEmail.trim().toLowerCase(),
-        tableNumber: d.tableNumber.trim(),
-        notes: d.notes.trim(),
-        cashierName: session.name,
-        paymentMethod: d.paymentMethod,
-        uniqueCode: 0,
-        subtotal: totals.subtotal,
-        discountAmount: totals.discount,
-        serviceAmount: totals.service,
-        taxAmount: totals.tax,
-        totalAmount: totals.total,
-        cashReceived,
-        changeAmount,
-        status: d.payNow ? "CONFIRMED" : "PENDING_PAYMENT",
-        paidAt: d.payNow ? new Date() : null,
-        items: { create: lines },
-      },
-      include: { items: true },
+    const order = await prisma.$transaction(async (tx) => {
+      for (const [productId, qty] of stockUsage.entries()) {
+        const prod = productMap.get(productId);
+        if (!prod || prod.stock === null) continue;
+        const nextStock = Math.max(0, prod.stock - qty);
+        await tx.productItem.update({
+          where: { id: productId },
+          data: {
+            stock: nextStock,
+            ...(nextStock <= 0 ? { isAvailable: false } : {}),
+          },
+        });
+      }
+
+      return tx.order.create({
+        data: {
+          orderCode,
+          cardId: id,
+          source: "POS",
+          orderType: d.orderType,
+          customerName: d.customerName.trim() || "Pelanggan",
+          customerPhone: d.customerPhone.trim(),
+          customerEmail: d.customerEmail.trim().toLowerCase(),
+          tableNumber: d.tableNumber.trim(),
+          notes: d.notes.trim(),
+          cashierName: session.name,
+          paymentMethod: d.paymentMethod,
+          uniqueCode: 0,
+          subtotal: totals.subtotal,
+          discountAmount: totals.discount,
+          serviceAmount: totals.service,
+          taxAmount: totals.tax,
+          totalAmount: totals.total,
+          cashReceived,
+          changeAmount,
+          status: d.payNow ? "CONFIRMED" : "PENDING_PAYMENT",
+          paidAt: d.payNow ? new Date() : null,
+          items: { create: lines },
+        },
+        include: { items: true },
+      });
     });
 
     return NextResponse.json({ order }, { status: 201 });

@@ -33,6 +33,8 @@ import {
 } from "@/lib/pos";
 import { PaidModal, PosPayModal } from "./PosPayModal";
 import { useConfirmDialog } from "@/components/ConfirmModal";
+import VariantPickerModal from "@/components/VariantPickerModal";
+import { buildCartLineKey, resolveSelectedVariants } from "@/lib/variants";
 
 interface CustomLine {
   id: string;
@@ -51,11 +53,17 @@ interface CartMeta {
   discountValue: string;
 }
 
+interface CartLineState {
+  productId: string;
+  optionIds: string[];
+  quantity: number;
+}
+
 interface HeldCart {
   id: string;
   label: string;
   at: number;
-  cart: Record<string, number>;
+  cart: Record<string, CartLineState | number>;
   custom: CustomLine[];
   meta: CartMeta;
 }
@@ -88,7 +96,8 @@ export default function PosCashier({
   const { askConfirm, confirmModalElement } = useConfirmDialog();
   const [category, setCategory] = useState("Semua");
   const [search, setSearch] = useState("");
-  const [cart, setCart] = useState<Record<string, number>>({});
+  const [cart, setCart] = useState<Record<string, CartLineState>>({});
+  const [variantTarget, setVariantTarget] = useState<PosProduct | null>(null);
   const [custom, setCustom] = useState<CustomLine[]>([]);
   const [meta, setMeta] = useState<CartMeta>(EMPTY_META);
   const [showCartMobile, setShowCartMobile] = useState(false);
@@ -140,13 +149,46 @@ export default function PosCashier({
     });
   }, [products, category, search]);
 
-  const lines = useMemo(
-    () =>
-      products
-        .filter((p) => (cart[p.id] || 0) > 0)
-        .map((p) => ({ product: p, quantity: cart[p.id], subtotal: p.price * cart[p.id] })),
-    [products, cart]
-  );
+  const productMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+
+  const lines = useMemo(() => {
+    const out: {
+      key: string;
+      product: PosProduct;
+      optionIds: string[];
+      suffix: string;
+      unitPrice: number;
+      quantity: number;
+      subtotal: number;
+    }[] = [];
+    for (const [key, line] of Object.entries(cart)) {
+      if (line.quantity <= 0) continue;
+      const product = productMap.get(line.productId);
+      if (!product) continue;
+      const resolved = resolveSelectedVariants(product.variants || [], line.optionIds);
+      const extra = resolved.ok ? resolved.extraPrice : 0;
+      const suffix = resolved.ok ? resolved.suffix : "";
+      const unitPrice = product.price + extra;
+      out.push({
+        key,
+        product,
+        optionIds: line.optionIds,
+        suffix,
+        unitPrice,
+        quantity: line.quantity,
+        subtotal: unitPrice * line.quantity,
+      });
+    }
+    return out;
+  }, [cart, productMap]);
+
+  const productQtyMap = useMemo(() => {
+    const m: Record<string, number> = {};
+    for (const l of lines) {
+      m[l.product.id] = (m[l.product.id] || 0) + l.quantity;
+    }
+    return m;
+  }, [lines]);
 
   const subtotal = useMemo(
     () =>
@@ -170,17 +212,31 @@ export default function PosCashier({
   const itemCount =
     lines.reduce((s, l) => s + l.quantity, 0) + custom.reduce((s, c) => s + c.quantity, 0);
 
-  function addProduct(p: PosProduct) {
-    if (!p.isAvailable) return;
-    setCart((prev) => ({ ...prev, [p.id]: (prev[p.id] || 0) + 1 }));
+  function addLineWithVariants(productId: string, optionIds: string[] = []) {
+    const key = buildCartLineKey(productId, optionIds);
+    setCart((prev) => ({
+      ...prev,
+      [key]: { productId, optionIds, quantity: (prev[key]?.quantity || 0) + 1 },
+    }));
   }
 
-  function changeQty(id: string, delta: number) {
+  function addProduct(p: PosProduct) {
+    if (!p.isAvailable || p.stock === 0) return;
+    if ((p.variants?.length || 0) > 0) {
+      setVariantTarget(p);
+      return;
+    }
+    addLineWithVariants(p.id, []);
+  }
+
+  function changeQty(key: string, delta: number) {
     setCart((prev) => {
-      const next = Math.max(0, (prev[id] || 0) + delta);
+      const existing = prev[key];
+      if (!existing) return prev;
+      const next = Math.max(0, existing.quantity + delta);
       const copy = { ...prev };
-      if (next === 0) delete copy[id];
-      else copy[id] = next;
+      if (next === 0) delete copy[key];
+      else copy[key] = { ...existing, quantity: next };
       return copy;
     });
   }
@@ -214,7 +270,15 @@ export default function PosCashier({
       onToast("Kosongkan/tahan keranjang saat ini dulu");
       return;
     }
-    setCart(h.cart);
+    const normalized: Record<string, CartLineState> = {};
+    for (const [k, v] of Object.entries(h.cart || {})) {
+      if (typeof v === "number") {
+        normalized[k] = { productId: k, optionIds: [], quantity: v };
+      } else if (v && typeof v === "object") {
+        normalized[k] = v;
+      }
+    }
+    setCart(normalized);
     setCustom(h.custom);
     setMeta(h.meta);
     persistHeld(held.filter((x) => x.id !== h.id));
@@ -223,7 +287,11 @@ export default function PosCashier({
 
   function buildPayload(payNow: boolean, method: PaymentMethod, cashReceived: number): CreateOrderPayload {
     return {
-      items: lines.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
+      items: lines.map((l) => ({
+        productId: l.product.id,
+        quantity: l.quantity,
+        variantOptionIds: l.optionIds,
+      })),
       customItems: custom.map((c) => ({ name: c.name, price: c.price, quantity: c.quantity })),
       customerName: meta.customerName,
       customerPhone: meta.customerPhone,
@@ -352,18 +420,19 @@ export default function PosCashier({
           ) : (
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
               {filtered.map((p) => {
-                const qty = cart[p.id] || 0;
+                const qty = productQtyMap[p.id] || 0;
+                const soldOut = !p.isAvailable || p.stock === 0;
                 return (
                   <div
                     key={p.id}
                     className={`relative overflow-hidden rounded-2xl border bg-white shadow-xs transition ${
                       qty > 0 ? "border-blue-500 ring-2 ring-blue-500/20" : "border-slate-200"
-                    } ${!p.isAvailable ? "opacity-60" : "hover:shadow-md"}`}
+                    } ${soldOut ? "opacity-60" : "hover:shadow-md"}`}
                   >
                     <button
                       type="button"
                       onClick={() => addProduct(p)}
-                      disabled={!p.isAvailable}
+                      disabled={soldOut}
                       className="block w-full text-left"
                     >
                       <div className="flex h-20 items-center justify-center overflow-hidden bg-slate-100">
@@ -377,7 +446,14 @@ export default function PosCashier({
                         <div className="line-clamp-2 min-h-[2.2rem] text-xs font-bold leading-tight text-slate-900">
                           {p.name}
                         </div>
-                        <div className="mt-1 text-sm font-extrabold text-blue-700">{rp(p.price)}</div>
+                        <div className="mt-1 flex items-center gap-1.5">
+                          <span className="text-sm font-extrabold text-blue-700">{rp(p.price)}</span>
+                          {(p.variants?.length || 0) > 0 && (
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-600">
+                              Varian
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </button>
                     {qty > 0 && (
@@ -385,10 +461,23 @@ export default function PosCashier({
                         {qty}
                       </span>
                     )}
-                    {!p.isAvailable && (
+                    {soldOut ? (
                       <span className="absolute left-1.5 top-1.5 rounded-md bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
                         HABIS
                       </span>
+                    ) : (
+                      p.stock !== null &&
+                      p.stock !== undefined && (
+                        <span
+                          className={`absolute left-1.5 top-1.5 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold ${
+                            p.stock <= 5
+                              ? "bg-amber-500 text-white"
+                              : "bg-slate-900/75 text-white"
+                          }`}
+                        >
+                          Stok {p.stock}
+                        </span>
+                      )
                     )}
                     <button
                       type="button"
@@ -521,17 +610,20 @@ export default function PosCashier({
           ) : (
             <ul className="divide-y divide-slate-100">
               {lines.map((l) => (
-                <li key={l.product.id} className="flex items-center gap-2 py-2.5">
+                <li key={l.key} className="flex items-center gap-2 py-2.5">
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-xs font-bold">{l.product.name}</div>
-                    <div className="text-[11px] text-slate-500">{rp(l.product.price)}</div>
+                    <div className="truncate text-xs font-bold">
+                      {l.product.name}
+                      {l.suffix && <span className="font-normal text-slate-500">{l.suffix}</span>}
+                    </div>
+                    <div className="text-[11px] text-slate-500">{rp(l.unitPrice)}</div>
                   </div>
                   <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-0.5">
-                    <button type="button" onClick={() => changeQty(l.product.id, -1)} className="rounded-md p-1 hover:bg-white">
+                    <button type="button" onClick={() => changeQty(l.key, -1)} className="rounded-md p-1 hover:bg-white">
                       <Minus className="h-3.5 w-3.5" />
                     </button>
                     <span className="min-w-5 text-center text-xs font-extrabold">{l.quantity}</span>
-                    <button type="button" onClick={() => changeQty(l.product.id, 1)} className="rounded-md p-1 hover:bg-white">
+                    <button type="button" onClick={() => changeQty(l.key, 1)} className="rounded-md p-1 hover:bg-white">
                       <Plus className="h-3.5 w-3.5" />
                     </button>
                   </div>
@@ -737,8 +829,10 @@ export default function PosCashier({
               <ul className="mt-3 space-y-2">
                 {held.map((h) => {
                   const count =
-                    Object.values(h.cart).reduce((s, q) => s + q, 0) +
-                    h.custom.reduce((s, c) => s + c.quantity, 0);
+                    Object.values(h.cart).reduce<number>(
+                      (s, q) => s + (typeof q === "number" ? q : q.quantity),
+                      0
+                    ) + h.custom.reduce((s, c) => s + c.quantity, 0);
                   return (
                     <li key={h.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 p-3">
                       <div>
@@ -778,6 +872,19 @@ export default function PosCashier({
       )}
 
       {confirmModalElement}
+
+      {variantTarget && (
+        <VariantPickerModal
+          productName={variantTarget.name}
+          basePrice={variantTarget.price}
+          groups={variantTarget.variants || []}
+          onClose={() => setVariantTarget(null)}
+          onConfirm={(optionIds) => {
+            addLineWithVariants(variantTarget.id, optionIds);
+            setVariantTarget(null);
+          }}
+        />
+      )}
     </div>
   );
 }

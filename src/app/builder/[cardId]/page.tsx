@@ -5,6 +5,7 @@ import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { buildUpgradeWhatsAppUrl, isCardPro } from "@/lib/plans";
 import { isValidQrisPayload } from "@/lib/qris";
+import { parseVariants } from "@/lib/variants";
 import { parseWebsiteConfig } from "@/lib/website";
 import WebsiteBuilder from "@/components/website/WebsiteBuilder";
 import type { PublicCardData } from "@/components/PublicCardView";
@@ -91,6 +92,11 @@ export default async function BuilderPage({
     promoTitle: card.promoTitle,
     promoText: card.promoText,
     promoCode: card.promoCode,
+    promoDiscountType: (card.promoDiscountType === "PERCENT" || card.promoDiscountType === "NOMINAL"
+      ? card.promoDiscountType
+      : "NONE") as "NONE" | "PERCENT" | "NOMINAL",
+    promoDiscountValue: card.promoDiscountValue,
+    promoMinOrder: card.promoMinOrder,
     showHours: card.showHours,
     openTime: card.openTime,
     closeTime: card.closeTime,
@@ -135,6 +141,8 @@ export default async function BuilderPage({
       imageUrl: p.imageUrl,
       isAvailable: p.isAvailable,
       isFeatured: p.isFeatured,
+      stock: p.stock ?? null,
+      variants: parseVariants(p.variants),
     })),
   };
 

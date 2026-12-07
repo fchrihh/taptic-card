@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { isCardPro, PLAN_LIMITS } from "@/lib/plans";
 import { isValidQrisPayload } from "@/lib/qris";
+import { parseVariants } from "@/lib/variants";
 import CardActivationForm from "@/components/CardActivationForm";
 import PublicCardView, { PublicCardData } from "@/components/PublicCardView";
 
@@ -191,6 +192,12 @@ export default async function CardSlugPage({
     promoTitle: card.promoTitle,
     promoText: card.promoText,
     promoCode: card.promoCode,
+    promoDiscountType: (isPro &&
+    (card.promoDiscountType === "PERCENT" || card.promoDiscountType === "NOMINAL")
+      ? card.promoDiscountType
+      : "NONE") as "NONE" | "PERCENT" | "NOMINAL",
+    promoDiscountValue: isPro ? card.promoDiscountValue : 0,
+    promoMinOrder: isPro ? card.promoMinOrder : 0,
     showHours: isPro && card.showHours,
     openTime: card.openTime,
     closeTime: card.closeTime,
@@ -238,6 +245,8 @@ export default async function CardSlugPage({
         imageUrl: p.imageUrl,
         isAvailable: p.isAvailable,
         isFeatured: p.isFeatured,
+        stock: p.stock ?? null,
+        variants: parseVariants(p.variants),
       })
     ),
   };

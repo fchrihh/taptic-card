@@ -3,11 +3,26 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { isCardPro, PLAN_LIMITS } from "@/lib/plans";
+import { serializeVariants } from "@/lib/variants";
 
 const socialSchema = z.object({
   platform: z.string().min(1),
   label: z.string().min(1),
   url: z.string().min(1),
+});
+
+const variantOptionSchema = z.object({
+  id: z.string().default(""),
+  label: z.string().max(60).default(""),
+  priceDelta: z.number().int().min(0).max(100_000_000).default(0),
+});
+
+const variantGroupSchema = z.object({
+  id: z.string().default(""),
+  name: z.string().max(60).default(""),
+  required: z.boolean().default(false),
+  multiple: z.boolean().default(false),
+  options: z.array(variantOptionSchema).default([]),
 });
 
 const productSchema = z.object({
@@ -18,6 +33,8 @@ const productSchema = z.object({
   imageUrl: z.string().default(""),
   isAvailable: z.boolean().default(true),
   isFeatured: z.boolean().default(false),
+  stock: z.number().int().min(0).max(999_999).nullable().optional().default(null),
+  variants: z.array(variantGroupSchema).optional().default([]),
 });
 
 const updateCardSchema = z.object({
@@ -62,6 +79,9 @@ const updateCardSchema = z.object({
   promoTitle: z.string().max(120).default(""),
   promoText: z.string().max(300).default(""),
   promoCode: z.string().max(50).default(""),
+  promoDiscountType: z.enum(["NONE", "PERCENT", "NOMINAL"]).default("NONE"),
+  promoDiscountValue: z.number().int().min(0).max(100_000_000).default(0),
+  promoMinOrder: z.number().int().min(0).max(100_000_000).default(0),
 
   showHours: z.boolean().default(false),
   openTime: z.string().max(10).default("09:00"),
@@ -254,8 +274,10 @@ export async function PATCH(
               price: p.price,
               description: p.description.trim(),
               imageUrl: p.imageUrl.trim(),
-              isAvailable: p.isAvailable,
+              isAvailable: p.stock === 0 ? false : p.isAvailable,
               isFeatured: p.isFeatured,
+              stock: p.stock ?? null,
+              variants: serializeVariants(p.variants),
               sortOrder: idx,
             })),
           },

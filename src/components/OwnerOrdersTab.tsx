@@ -189,8 +189,8 @@ export default function OwnerOrdersTab({
         </button>
       </div>
 
-      {/* Filter Pills */}
-      <div className="flex flex-wrap gap-1.5">
+      {/* Filter Pills — Clean 2x2 Grid on Mobile, Inline Row on Desktop */}
+      <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap">
         {[
           { key: "ALL", label: `Semua (${orders.length})` },
           {

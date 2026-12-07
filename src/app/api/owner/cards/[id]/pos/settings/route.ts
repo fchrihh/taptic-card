@@ -8,6 +8,12 @@ const settingsSchema = z.object({
   serviceChargePercent: z.number().int().min(0).max(100),
   receiptFooter: z.string().max(200),
   receiptPaperWidth: z.number().refine((v) => v === 58 || v === 80, "Lebar kertas harus 58 atau 80"),
+  posPin: z
+    .string()
+    .trim()
+    .max(20)
+    .refine((v) => v === "" || /^\d{4,6}$/.test(v), "PIN Kasir harus 4–6 digit angka (atau kosongkan)")
+    .optional(),
 });
 
 export async function PATCH(
@@ -15,7 +21,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const access = await requirePosAccess(id);
+  const access = await requirePosAccess(id, { ownerOnly: true });
   if (!access.ok) return access.response;
 
   const parsed = settingsSchema.safeParse(await request.json().catch(() => null));
@@ -33,12 +39,14 @@ export async function PATCH(
       serviceChargePercent: parsed.data.serviceChargePercent,
       receiptFooter: parsed.data.receiptFooter.trim(),
       receiptPaperWidth: parsed.data.receiptPaperWidth,
+      ...(parsed.data.posPin !== undefined ? { posPin: parsed.data.posPin } : {}),
     },
     select: {
       taxPercent: true,
       serviceChargePercent: true,
       receiptFooter: true,
       receiptPaperWidth: true,
+      posPin: true,
     },
   });
 

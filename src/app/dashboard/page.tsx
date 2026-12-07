@@ -1,6 +1,9 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { buildUpgradeWhatsAppUrl, getPlanRemainingDays, isCardPro } from "@/lib/plans";
+import { sendProExpiryReminderEmail } from "@/lib/email";
+import { parseVariants } from "@/lib/variants";
 import OwnerDashboard, { OwnerCardData } from "@/components/OwnerDashboard";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +28,34 @@ export default async function DashboardPage({
       products: { orderBy: { sortOrder: "asc" } },
     },
   });
+
+  // Trigger non-blocking H-7 / H-3 PRO expiry email reminders when owner visits Dashboard
+  if (session.email) {
+    const now = Date.now();
+    for (const c of cards) {
+      if (!isCardPro(c) || !c.planExpiresAt) continue;
+      const daysLeft = getPlanRemainingDays(c.planExpiresAt);
+      if (daysLeft === null || daysLeft <= 0 || daysLeft > 7) continue;
+      const lastSentMs = c.proReminderSentAt ? c.proReminderSentAt.getTime() : 0;
+      const hoursSinceLast = (now - lastSentMs) / (1000 * 60 * 60);
+      // Send at H-7..4 (once), and again at H-3..1 (once after >= 48h)
+      if (!lastSentMs || (daysLeft <= 3 && hoursSinceLast >= 48)) {
+        prisma.card
+          .update({ where: { id: c.id }, data: { proReminderSentAt: new Date() } })
+          .then(() =>
+            sendProExpiryReminderEmail({
+              toEmail: session.email,
+              ownerName: session.name,
+              businessName: c.businessName,
+              slug: c.customSlug || c.slug,
+              remainingDays: daysLeft,
+              renewWaUrl: buildUpgradeWhatsAppUrl(c.slug, c.businessName),
+            })
+          )
+          .catch(() => {});
+      }
+    }
+  }
 
   const serialized: OwnerCardData[] = cards.map((c) => ({
     id: c.id,
@@ -55,6 +86,11 @@ export default async function DashboardPage({
     promoTitle: c.promoTitle,
     promoText: c.promoText,
     promoCode: c.promoCode,
+    promoDiscountType: (c.promoDiscountType === "PERCENT" || c.promoDiscountType === "NOMINAL"
+      ? c.promoDiscountType
+      : "NONE") as "NONE" | "PERCENT" | "NOMINAL",
+    promoDiscountValue: c.promoDiscountValue,
+    promoMinOrder: c.promoMinOrder,
     showHours: c.showHours,
     openTime: c.openTime,
     closeTime: c.closeTime,
@@ -101,6 +137,8 @@ export default async function DashboardPage({
       imageUrl: p.imageUrl,
       isAvailable: p.isAvailable,
       isFeatured: p.isFeatured,
+      stock: p.stock ?? null,
+      variants: parseVariants(p.variants),
     })),
   }));
 

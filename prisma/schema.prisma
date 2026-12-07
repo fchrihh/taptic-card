@@ -31,9 +31,10 @@ model Card {
   activatedAt    DateTime?
 
   // Monetization / Freemium Plan
-  plan          String    @default("BASIC") // "BASIC" | "PRO"
-  planExpiresAt DateTime?
-  hideBranding  Boolean   @default(false)
+  plan              String    @default("BASIC") // "BASIC" | "PRO"
+  planExpiresAt     DateTime?
+  proReminderSentAt DateTime?
+  hideBranding      Boolean   @default(false)
 
   // SEO Web (PRO)
   seoTitle       String @default("") @db.VarChar(120)
@@ -58,10 +59,13 @@ model Card {
   googleReviewText String  @default("Beri Ulasan Bintang 5 di Google")
 
   // Promo Banner / Voucher (PRO)
-  showPromo  Boolean @default(false)
-  promoTitle String  @default("") @db.VarChar(120)
-  promoText  String  @default("") @db.VarChar(300)
-  promoCode  String  @default("") @db.VarChar(50)
+  showPromo          Boolean @default(false)
+  promoTitle         String  @default("") @db.VarChar(120)
+  promoText          String  @default("") @db.VarChar(300)
+  promoCode          String  @default("") @db.VarChar(50)
+  promoDiscountType  String  @default("NONE") @db.VarChar(12) // "NONE" | "PERCENT" | "NOMINAL"
+  promoDiscountValue Int     @default(0)
+  promoMinOrder      Int     @default(0)
 
   // Operating Hours (PRO)
   showHours Boolean @default(false)
@@ -88,6 +92,7 @@ model Card {
   serviceChargePercent Int    @default(0)
   receiptFooter        String @default("Terima kasih sudah berkunjung!") @db.VarChar(200)
   receiptPaperWidth    Int    @default(58)
+  posPin               String @default("") @db.VarChar(20)
 
   // Visual Website / Landing Page Builder (PRO)
   enableWebsite Boolean @default(false)
@@ -147,6 +152,8 @@ model ProductItem {
   imageUrl    String  @default("") @db.VarChar(500)
   isAvailable Boolean @default(true)
   isFeatured  Boolean @default(false)
+  stock       Int?
+  variants    String? @db.LongText
   sortOrder   Int     @default(0)
 }
 
@@ -162,6 +169,7 @@ model Order {
   customerEmail  String      @default("") @db.VarChar(255)
   tableNumber    String      @default("") @db.VarChar(30)
   notes          String      @default("") @db.VarChar(300)
+  promoCode      String      @default("") @db.VarChar(50)
   cashierName    String      @default("") @db.VarChar(100)
   paymentMethod  String      @default("QRIS") @db.VarChar(20) // "QRIS" | "CASH" | "TRANSFER" | "CARD"
   uniqueCode     Int         @default(0)

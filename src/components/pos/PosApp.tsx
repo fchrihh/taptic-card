@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Bell,
   ClipboardList,
+  LogOut,
   Maximize,
   Minimize,
   Settings,
@@ -14,6 +16,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { useConfirmDialog } from "@/components/ConfirmModal";
 import {
   startOfDay,
   rp,
@@ -35,13 +38,17 @@ export default function PosApp({
   card: initialCard,
   initialProducts,
   userName,
+  isStaff = false,
   dashboardHref,
 }: {
   card: PosCardInfo;
   initialProducts: PosProduct[];
   userName: string;
+  isStaff?: boolean;
   dashboardHref: string;
 }) {
+  const router = useRouter();
+  const { askConfirm, confirmModalElement } = useConfirmDialog();
   const [card, setCard] = useState<PosCardInfo>(initialCard);
   const [products, setProducts] = useState<PosProduct[]>(initialProducts);
   const [orders, setOrders] = useState<PosOrder[]>([]);
@@ -268,22 +275,51 @@ export default function PosApp({
     { key: "cashier", label: "Kasir", icon: <ShoppingCart className="h-4 w-4" /> },
     { key: "orders", label: "Pesanan", icon: <ClipboardList className="h-4 w-4" />, badge: pendingCount },
     { key: "reports", label: "Laporan", icon: <TrendingUp className="h-4 w-4" /> },
-    { key: "settings", label: "Pengaturan", icon: <Settings className="h-4 w-4" /> },
+    ...(!isStaff
+      ? [{ key: "settings" as TabKey, label: "Pengaturan", icon: <Settings className="h-4 w-4" /> }]
+      : []),
   ];
+
+  function handleStaffLogout() {
+    askConfirm({
+      title: "Keluar dari Kasir POS?",
+      description: `Sesi kasir "${userName}" akan diakhiri dan Anda perlu memasukkan PIN Kasir kembali untuk masuk.`,
+      confirmLabel: "Ya, Keluar Kasir",
+      variant: "warning",
+      icon: "logout",
+      onConfirm: async () => {
+        await fetch(`/api/pos/${encodeURIComponent(card.id)}/pin-logout`, { method: "POST" });
+        router.refresh();
+      },
+    });
+  }
 
   return (
     <div className="flex h-[100dvh] flex-col overflow-hidden bg-slate-100 text-slate-900">
       <header className="flex shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-3 py-2">
-        <Link
-          href={dashboardHref}
-          title="Kembali ke Dashboard"
-          className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50"
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Link>
+        {isStaff ? (
+          <button
+            type="button"
+            onClick={handleStaffLogout}
+            title="Keluar Kasir"
+            className="rounded-xl border border-red-200 bg-red-50 p-2 text-red-600 hover:bg-red-100"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
+        ) : (
+          <Link
+            href={dashboardHref}
+            title="Kembali ke Dashboard"
+            className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+        )}
         <div className="hidden min-w-0 sm:block">
           <div className="truncate text-sm font-extrabold leading-tight">{card.businessName || "Kasir"}</div>
-          <div className="text-[10px] font-semibold text-slate-500">TapTic POS • {userName}</div>
+          <div className="text-[10px] font-semibold text-slate-500">
+            TapTic POS • {userName} {isStaff ? "(Staff)" : ""}
+          </div>
         </div>
 
         <nav className="mx-auto flex gap-1 rounded-2xl bg-slate-100 p-1">
@@ -375,14 +411,18 @@ export default function PosApp({
         <div className={tab === "reports" ? "flex min-h-0 flex-1" : "hidden"}>
           <PosReports card={card} active={tab === "reports"} />
         </div>
-        <div className={tab === "settings" ? "flex min-h-0 flex-1" : "hidden"}>
-          <PosSettings
-            key={`${card.taxPercent}-${card.serviceChargePercent}-${card.receiptPaperWidth}`}
-            card={card}
-            onSaved={(s: PosSettingsValues) => setCard((prev) => ({ ...prev, ...s }))}
-          />
-        </div>
+        {!isStaff && (
+          <div className={tab === "settings" ? "flex min-h-0 flex-1" : "hidden"}>
+            <PosSettings
+              key={`${card.taxPercent}-${card.serviceChargePercent}-${card.receiptPaperWidth}-${card.posPin || ""}`}
+              card={card}
+              onSaved={(s: PosSettingsValues) => setCard((prev) => ({ ...prev, ...s }))}
+            />
+          </div>
+        )}
       </main>
+
+      {confirmModalElement}
     </div>
   );
 }

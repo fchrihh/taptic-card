@@ -22,10 +22,13 @@ import {
   KeyRound,
   X,
   Search,
+  FileSpreadsheet,
+  Download,
 } from "lucide-react";
 import QrModal from "./QrModal";
 import { useConfirmDialog } from "./ConfirmModal";
 import { getPlanRemainingDays, isCardPro } from "@/lib/plans";
+import { getAppBaseUrl } from "@/lib/utils";
 
 export interface AdminCardItem {
   id: string;
@@ -74,6 +77,9 @@ export default function AdminPanel({
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "UNACTIVATED" | "DISABLED">("ALL");
   const [planFilter, setPlanFilter] = useState<"ALL" | "PRO" | "BASIC">("ALL");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [lastGenerated, setLastGenerated] = useState<AdminCardItem[]>([]);
+  const [exporting, setExporting] = useState(false);
 
   const filteredCards = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -99,7 +105,87 @@ export default function AdminPanel({
   const hasActiveFilter =
     searchQuery.trim() !== "" || statusFilter !== "ALL" || planFilter !== "ALL";
 
-  const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+  const origin = typeof window !== "undefined" ? window.location.origin : getAppBaseUrl();
+
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const exportTargets = useMemo(() => {
+    if (selectedIds.length > 0) {
+      return cards.filter((c) => selectedSet.has(c.id));
+    }
+    return filteredCards;
+  }, [cards, filteredCards, selectedIds.length, selectedSet]);
+
+  const allFilteredSelected =
+    filteredCards.length > 0 && filteredCards.every((c) => selectedSet.has(c.id));
+
+  function toggleSelectCard(id: string) {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  function toggleSelectAllFiltered() {
+    if (allFilteredSelected) {
+      const filteredIdSet = new Set(filteredCards.map((c) => c.id));
+      setSelectedIds((prev) => prev.filter((id) => !filteredIdSet.has(id)));
+    } else {
+      const merged = new Set([...selectedIds, ...filteredCards.map((c) => c.id)]);
+      setSelectedIds(Array.from(merged));
+    }
+  }
+
+  async function handleExportMailing(targetList: AdminCardItem[], format: "xlsx" | "csv", tag = "mailing") {
+    if (targetList.length === 0) return;
+    setExporting(true);
+    try {
+      const baseUrl = getAppBaseUrl();
+      const rows = targetList.map((c, idx) => ({
+        No: idx + 1,
+        "Kode Kartu": c.slug,
+        "PIN Kartu": c.activationCode,
+        "Kode QR": `${baseUrl}/c/${c.slug}`,
+        "Link Gambar QR": `${baseUrl}/api/qr/${c.slug}.png`,
+        "Label Batch": c.label || "",
+        Status: c.status,
+      }));
+
+      const stamp = new Date().toISOString().slice(0, 10);
+      const filenameBase = `taptic-${tag}-${targetList.length}kartu-${stamp}`;
+
+      if (format === "csv") {
+        const headers = Object.keys(rows[0]);
+        const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+        const csvLines = [
+          headers.map(esc).join(","),
+          ...rows.map((r) => headers.map((h) => esc(r[h as keyof typeof r])).join(",")),
+        ];
+        const blob = new Blob(["\uFEFF" + csvLines.join("\r\n")], {
+          type: "text/csv;charset=utf-8;",
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${filenameBase}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+      } else {
+        const XLSX = await import("xlsx");
+        const ws = XLSX.utils.json_to_sheet(rows);
+        ws["!cols"] = [
+          { wch: 5 },
+          { wch: 16 },
+          { wch: 14 },
+          { wch: 34 },
+          { wch: 42 },
+          { wch: 22 },
+          { wch: 14 },
+        ];
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Mailing Canva");
+        XLSX.writeFile(wb, `${filenameBase}.xlsx`);
+      }
+    } finally {
+      setExporting(false);
+    }
+  }
 
   function copyText(text: string, key: string) {
     navigator.clipboard.writeText(text);
@@ -128,6 +214,7 @@ export default function AdminPanel({
         return;
       }
       setCards((prev) => [...data.cards, ...prev]);
+      setLastGenerated(data.cards as AdminCardItem[]);
       setLabel("");
       setCustomSlug("");
       setCount(1);
@@ -429,6 +516,43 @@ export default function AdminPanel({
             </div>
           )}
 
+          {lastGenerated.length > 0 && (
+            <div className="mb-4 flex flex-col justify-between gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 sm:flex-row sm:items-center">
+              <div className="text-xs font-semibold text-emerald-900 sm:text-sm">
+                Berhasil generate <strong>{lastGenerated.length} kartu baru</strong>! Langsung unduh
+                file mailing untuk Canva:
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={exporting}
+                  onClick={() => handleExportMailing(lastGenerated, "xlsx", "batch-baru")}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" />
+                  Excel Canva (.xlsx)
+                </button>
+                <button
+                  type="button"
+                  disabled={exporting}
+                  onClick={() => handleExportMailing(lastGenerated, "csv", "batch-baru")}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  CSV (.csv)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLastGenerated([])}
+                  className="rounded-lg p-1 text-emerald-700 hover:bg-emerald-100"
+                  title="Tutup"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
           <form onSubmit={handleGenerate} className="grid gap-3 sm:grid-cols-12">
             <div className="sm:col-span-2">
               <label className="mb-1 block text-xs font-medium text-slate-600">Jumlah</label>
@@ -496,19 +620,48 @@ export default function AdminPanel({
                   paket owner.
                 </p>
               </div>
-              {hasActiveFilter && (
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    setSearchQuery("");
-                    setStatusFilter("ALL");
-                    setPlanFilter("ALL");
-                  }}
-                  className="self-start rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 sm:self-auto"
+                  disabled={exporting || exportTargets.length === 0}
+                  onClick={() => handleExportMailing(exportTargets, "xlsx", "canva")}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-2xs hover:bg-emerald-700 disabled:opacity-50"
                 >
-                  Reset Filter
+                  <FileSpreadsheet className="h-3.5 w-3.5" />
+                  Export Excel Canva ({exportTargets.length})
                 </button>
-              )}
+                <button
+                  type="button"
+                  disabled={exporting || exportTargets.length === 0}
+                  onClick={() => handleExportMailing(exportTargets, "csv", "canva")}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  CSV
+                </button>
+                {selectedIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds([])}
+                    className="rounded-xl border border-blue-200 bg-blue-50 px-2.5 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                  >
+                    Batal Pilih ({selectedIds.length})
+                  </button>
+                )}
+                {hasActiveFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery("");
+                      setStatusFilter("ALL");
+                      setPlanFilter("ALL");
+                    }}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                  >
+                    Reset Filter
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Search & Filter Bar */}
@@ -560,13 +713,24 @@ export default function AdminPanel({
               const pro = isCardPro(card);
               const days = getPlanRemainingDays(card.planExpiresAt);
               return (
-                <div key={card.id} className="space-y-3 p-4">
+                <div
+                  key={card.id}
+                  className={`space-y-3 p-4 ${selectedSet.has(card.id) ? "bg-blue-50/40" : ""}`}
+                >
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="font-mono text-sm font-extrabold text-slate-900">
-                        /c/{card.slug}
+                    <div className="flex min-w-0 items-start gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={selectedSet.has(card.id)}
+                        onChange={() => toggleSelectCard(card.id)}
+                        className="mt-1 h-4 w-4 rounded border-slate-300 text-blue-600"
+                      />
+                      <div className="min-w-0">
+                        <div className="font-mono text-sm font-extrabold text-slate-900">
+                          /c/{card.slug}
+                        </div>
+                        {card.label && <div className="text-xs text-slate-500">{card.label}</div>}
                       </div>
-                      {card.label && <div className="text-xs text-slate-500">{card.label}</div>}
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1">
                       {card.status === "ACTIVE" && (
@@ -737,6 +901,15 @@ export default function AdminPanel({
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
+                  <th className="w-10 px-3 py-3">
+                    <input
+                      type="checkbox"
+                      checked={allFilteredSelected}
+                      onChange={toggleSelectAllFiltered}
+                      title="Pilih semua kartu yang tampil"
+                      className="h-4 w-4 rounded border-slate-300 text-blue-600"
+                    />
+                  </th>
                   <th className="px-4 py-3">Kartu & URL NFC</th>
                   <th className="px-4 py-3">PIN Aktivasi</th>
                   <th className="px-4 py-3">Status</th>
@@ -750,7 +923,18 @@ export default function AdminPanel({
                 {filteredCards.map((card) => {
                   const fullUrl = `${origin}/c/${card.slug}`;
                   return (
-                    <tr key={card.id} className="hover:bg-slate-50/70">
+                    <tr
+                      key={card.id}
+                      className={`hover:bg-slate-50/70 ${selectedSet.has(card.id) ? "bg-blue-50/40" : ""}`}
+                    >
+                      <td className="px-3 py-3.5">
+                        <input
+                          type="checkbox"
+                          checked={selectedSet.has(card.id)}
+                          onChange={() => toggleSelectCard(card.id)}
+                          className="h-4 w-4 rounded border-slate-300 text-blue-600"
+                        />
+                      </td>
                       <td className="px-4 py-3.5">
                         <div className="font-mono text-xs font-bold text-slate-900">
                           /c/{card.slug}

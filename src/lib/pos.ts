@@ -3,6 +3,8 @@
  * Pure TypeScript — safe to import from both server routes and client components.
  */
 
+import type { VariantGroup } from "./variants";
+
 export type DiscountType = "NONE" | "PERCENT" | "NOMINAL";
 export type PaymentMethod = "CASH" | "QRIS" | "TRANSFER" | "CARD";
 
@@ -76,6 +78,8 @@ export interface PosProduct {
   imageUrl: string;
   isAvailable: boolean;
   isFeatured: boolean;
+  stock: number | null;
+  variants: VariantGroup[];
 }
 
 export interface PosOrderItem {
@@ -96,6 +100,7 @@ export interface PosOrder {
   customerEmail?: string;
   tableNumber: string;
   notes: string;
+  promoCode?: string;
   cashierName: string;
   paymentMethod: string;
   uniqueCode: number;
@@ -132,10 +137,11 @@ export interface PosCardInfo {
   serviceChargePercent: number;
   receiptFooter: string;
   receiptPaperWidth: number;
+  posPin?: string;
 }
 
 export interface CreateOrderPayload {
-  items: { productId: string; quantity: number }[];
+  items: { productId: string; quantity: number; variantOptionIds?: string[] }[];
   customItems: { name: string; price: number; quantity: number }[];
   customerName: string;
   customerPhone: string;

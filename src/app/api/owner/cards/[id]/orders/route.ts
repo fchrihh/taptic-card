@@ -2,21 +2,24 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { getPosStaffSession } from "@/lib/pos-auth";
 import { ACTIVE_STATUSES } from "@/lib/pos";
 
 export async function GET(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await context.params;
   const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: "Silakan login terlebih dahulu" }, { status: 401 });
+  const card = await prisma.card.findUnique({ where: { id }, select: { ownerId: true, posPin: true } });
+  if (!card) {
+    return NextResponse.json({ error: "Kartu tidak ditemukan" }, { status: 404 });
   }
 
-  const { id } = await context.params;
-  const card = await prisma.card.findUnique({ where: { id }, select: { ownerId: true } });
-  if (!card || (card.ownerId !== session.userId && session.role !== "ADMIN")) {
-    return NextResponse.json({ error: "Kartu tidak ditemukan" }, { status: 404 });
+  const isOwner = Boolean(session && (card.ownerId === session.userId || session.role === "ADMIN"));
+  const staff = !isOwner && card.posPin.trim() ? await getPosStaffSession(id) : null;
+  if (!isOwner && !staff) {
+    return NextResponse.json({ error: "Silakan login terlebih dahulu" }, { status: 401 });
   }
 
   const url = new URL(request.url);

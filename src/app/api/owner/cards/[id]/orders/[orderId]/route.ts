@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { getPosStaffSession } from "@/lib/pos-auth";
 
 const patchSchema = z
   .object({
@@ -21,15 +22,16 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string; orderId: string }> }
 ) {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: "Silakan login terlebih dahulu" }, { status: 401 });
-  }
-
   const { id, orderId } = await context.params;
-  const card = await prisma.card.findUnique({ where: { id }, select: { ownerId: true } });
-  if (!card || (card.ownerId !== session.userId && session.role !== "ADMIN")) {
+  const session = await getSession();
+  const card = await prisma.card.findUnique({ where: { id }, select: { ownerId: true, posPin: true } });
+  if (!card) {
     return NextResponse.json({ error: "Kartu tidak ditemukan" }, { status: 404 });
+  }
+  const isOwner = Boolean(session && (card.ownerId === session.userId || session.role === "ADMIN"));
+  const staff = !isOwner && card.posPin.trim() ? await getPosStaffSession(id) : null;
+  if (!isOwner && !staff) {
+    return NextResponse.json({ error: "Silakan login terlebih dahulu" }, { status: 401 });
   }
 
   const parsed = patchSchema.safeParse(await request.json().catch(() => null));

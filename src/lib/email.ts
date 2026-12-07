@@ -384,3 +384,101 @@ export async function sendReceiptEmail(
       "Layanan email belum dikonfigurasi di server (.env). Tambahkan RESEND_API_KEY atau SMTP_HOST/SMTP_USER/SMTP_PASS.",
   };
 }
+
+export async function sendProExpiryReminderEmail(opts: {
+  toEmail: string;
+  ownerName: string;
+  businessName: string;
+  slug: string;
+  remainingDays: number;
+  renewWaUrl: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const to = opts.toEmail.trim().toLowerCase();
+  if (!isValidEmail(to) || !isEmailConfigured()) {
+    return { ok: false, error: "Email tidak valid atau belum dikonfigurasi" };
+  }
+
+  const baseUrl = getAppBaseUrl();
+  const fromEmail = (process.env.EMAIL_FROM || "struk@taptic.my.id").trim();
+  const fromHeader = fromEmail.includes("<") ? fromEmail : `TapTic <${fromEmail}>`;
+  const urgentLabel =
+    opts.remainingDays <= 3
+      ? `Sisa ${opts.remainingDays} Hari!`
+      : `Berakhir dalam ${opts.remainingDays} Hari`;
+  const subject = `[Pengingat TapTic PRO] ${urgentLabel} — ${opts.businessName || opts.slug}`;
+
+  const html = `<!DOCTYPE html>
+<html lang="id">
+<body style="margin:0;padding:24px 12px;background-color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
+          <tr>
+            <td style="padding:24px;background:linear-gradient(135deg,#f59e0b,#ea580c);color:#ffffff;text-align:center;">
+              <div style="font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;opacity:0.9;">PENGINGAT LANGGANAN TAPTIC PRO</div>
+              <div style="font-size:24px;font-weight:800;margin-top:6px;">${escapeHtml(urgentLabel)}</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px;font-size:14px;line-height:1.6;color:#334155;">
+              <p style="margin-top:0;">Halo <strong>${escapeHtml(opts.ownerName || "Owner")}</strong>,</p>
+              <p>Masa aktif paket <strong>TapTic PRO</strong> untuk usaha <strong>${escapeHtml(opts.businessName || opts.slug)}</strong> (<code>/c/${escapeHtml(opts.slug)}</code>) akan berakhir dalam <strong>${opts.remainingDays} hari lagi</strong>.</p>
+              <p>Perpanjang sekarang agar fitur PRO Anda (Website Subdomain, Kasir POS, QRIS Dinamis, Wi-Fi QR, dan Unlimited Katalog) tetap aktif tanpa gangguan. Tenang, data Anda tetap tersimpan aman.</p>
+              <div style="margin:24px 0;text-align:center;">
+                <a href="${escapeHtml(opts.renewWaUrl)}" style="display:inline-block;background-color:#f59e0b;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 24px;border-radius:12px;">
+                  Perpanjang TapTic PRO via WhatsApp
+                </a>
+              </div>
+              <div style="text-align:center;">
+                <a href="${escapeHtml(baseUrl)}/dashboard" style="font-size:12px;color:#2563eb;text-decoration:underline;">Buka Dashboard TapTic</a>
+              </div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  if (resendKey) {
+    try {
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ from: fromHeader, to: [to], subject, html }),
+      });
+      return res.ok ? { ok: true } : { ok: false, error: `Resend ${res.status}` };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : "Error" };
+    }
+  }
+
+  const smtpHost = process.env.SMTP_HOST?.trim();
+  const smtpUser = process.env.SMTP_USER?.trim();
+  const smtpPass = process.env.SMTP_PASS?.trim();
+  if (smtpHost && smtpUser && smtpPass) {
+    const smtpPort = Number(process.env.SMTP_PORT || 465);
+    const secure =
+      process.env.SMTP_SECURE !== undefined ? process.env.SMTP_SECURE === "true" : smtpPort === 465;
+    try {
+      const transporter = nodemailer.createTransport({
+        host: smtpHost,
+        port: smtpPort,
+        secure,
+        auth: { user: smtpUser, pass: smtpPass },
+      });
+      await transporter.sendMail({ from: fromHeader, to, subject, html });
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : "SMTP Error" };
+    }
+  }
+
+  return { ok: false };
+}
