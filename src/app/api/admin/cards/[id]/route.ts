@@ -78,6 +78,7 @@ export async function PATCH(
         tableCount: 10,
         wifiSsid: "",
         wifiPassword: "",
+        wifiList: null,
         whatsappNumber: "",
         address: "",
         mapsUrl: "",

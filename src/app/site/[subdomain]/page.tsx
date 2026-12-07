@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { isCardBusiness, isCardPro } from "@/lib/plans";
 import { isValidQrisPayload } from "@/lib/qris";
 import { parseVariants } from "@/lib/variants";
+import { parseWifiNetworks } from "@/lib/wifi";
 import { getAppBaseUrl } from "@/lib/utils";
 import { parseWebsiteConfig, type BlogBlock, type FaqBlock } from "@/lib/website";
 import WebsiteRenderer from "@/components/website/WebsiteRenderer";
@@ -241,6 +242,7 @@ export default async function SubdomainWebsitePage({
     wifiSsid: card.wifiSsid,
     wifiPassword: card.wifiPassword,
     wifiSecurity: card.wifiSecurity,
+    wifiNetworks: parseWifiNetworks(card.wifiList, card.wifiSsid, card.wifiPassword, card.wifiSecurity),
     showContact: card.showContact,
     whatsappNumber: card.whatsappNumber,
     whatsappMessage: card.whatsappMessage,

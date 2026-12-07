@@ -103,6 +103,7 @@ model Card {
   wifiSsid     String  @default("")
   wifiPassword String  @default("")
   wifiSecurity String  @default("WPA") // "WPA" | "WEP" | "nopass"
+  wifiList     String? @db.LongText // JSON array of WifiNetworkItem for multi Wi-Fi
 
   // Contact & Location
   showContact     Boolean @default(true)

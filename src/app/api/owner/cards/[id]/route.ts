@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { isCardBusiness, isCardPro, PLAN_LIMITS } from "@/lib/plans";
 import { serializeVariants } from "@/lib/variants";
+import { serializeWifiNetworks } from "@/lib/wifi";
 
 const socialSchema = z.object({
   platform: z.string().min(1),
@@ -105,6 +106,18 @@ const updateCardSchema = z.object({
   wifiSsid: z.string().max(80).default(""),
   wifiPassword: z.string().max(80).default(""),
   wifiSecurity: z.enum(["WPA", "WEP", "nopass"]).default("WPA"),
+  wifiNetworks: z
+    .array(
+      z.object({
+        id: z.string().max(40).default(""),
+        label: z.string().max(60).default(""),
+        ssid: z.string().max(80).default(""),
+        password: z.string().max(80).default(""),
+        security: z.enum(["WPA", "WEP", "nopass"]).default("WPA"),
+      })
+    )
+    .max(10)
+    .optional(),
 
   showContact: z.boolean().default(true),
   whatsappNumber: z.string().max(30).default(""),
@@ -176,9 +189,23 @@ export async function PATCH(
       );
     }
 
-    const { socials, products, customSlug, subdomain, ...cardFields } = parsed.data;
+    const { socials, products, customSlug, subdomain, wifiNetworks, ...cardFields } = parsed.data;
     const isPro = isCardPro(existing);
     const isBiz = isCardBusiness(existing);
+
+    const normalizedWifiList =
+      wifiNetworks !== undefined ? serializeWifiNetworks(wifiNetworks) : undefined;
+    const primaryWifi =
+      wifiNetworks && wifiNetworks.find((w) => w.ssid.trim().length > 0);
+    const wifiFieldsPatch =
+      wifiNetworks !== undefined
+        ? {
+            wifiList: normalizedWifiList,
+            wifiSsid: primaryWifi ? primaryWifi.ssid.trim() : "",
+            wifiPassword: primaryWifi ? primaryWifi.password : "",
+            wifiSecurity: primaryWifi ? primaryWifi.security : "WPA",
+          }
+        : {};
 
     const RESERVED_SUBDOMAINS = new Set(["www", "admin", "api", "app", "mail", "panel", "cpanel"]);
     const normalizedCustomSlug = isPro && customSlug ? customSlug.trim().toLowerCase() : null;
@@ -232,12 +259,14 @@ export async function PATCH(
     const safeCardFields = isBiz
       ? {
           ...cardFields,
+          ...wifiFieldsPatch,
           customSlug: normalizedCustomSlug,
           subdomain: normalizedSubdomain,
         }
       : isPro
       ? {
           ...cardFields,
+          ...wifiFieldsPatch,
           customSlug: normalizedCustomSlug,
           subdomain: normalizedSubdomain,
           enableOrdering: false,

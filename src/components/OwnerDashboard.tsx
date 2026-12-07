@@ -57,6 +57,8 @@ import {
   buildDefaultSocialLabel,
 } from "@/lib/socials";
 import { parseVariants, type VariantGroup } from "@/lib/variants";
+import { parseWifiNetworks, type WifiNetworkItem } from "@/lib/wifi";
+import { buildWifiQrPayload } from "@/lib/utils";
 
 export interface SocialItem {
   platform: string;
@@ -128,6 +130,7 @@ export interface OwnerCardData {
   wifiSsid: string;
   wifiPassword: string;
   wifiSecurity: "WPA" | "WEP" | "nopass";
+  wifiNetworks: WifiNetworkItem[];
   showContact: boolean;
   whatsappNumber: string;
   whatsappMessage: string;
@@ -194,6 +197,7 @@ export default function OwnerDashboard({
   const [error, setError] = useState("");
   const [showQr, setShowQr] = useState(false);
   const [tableQrNumber, setTableQrNumber] = useState<number | null>(null);
+  const [wifiQrItem, setWifiQrItem] = useState<WifiNetworkItem | null>(null);
   const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
   const [qrisDecodeMsg, setQrisDecodeMsg] = useState("");
   const [placeQuery, setPlaceQuery] = useState("");
@@ -368,6 +372,7 @@ export default function OwnerDashboard({
           wifiSsid: current.wifiSsid,
           wifiPassword: current.wifiPassword,
           wifiSecurity: current.wifiSecurity,
+          wifiNetworks: current.wifiNetworks,
           showContact: current.showContact,
           whatsappNumber: current.whatsappNumber,
           whatsappMessage: current.whatsappMessage,
@@ -402,6 +407,12 @@ export default function OwnerDashboard({
                 ...data.card,
                 customSlug: data.card.customSlug || "",
                 subdomain: data.card.subdomain || "",
+                wifiNetworks: parseWifiNetworks(
+                  data.card.wifiList,
+                  data.card.wifiSsid,
+                  data.card.wifiPassword,
+                  data.card.wifiSecurity
+                ),
                 products: Array.isArray(data.card.products)
                   ? data.card.products.map(
                       (p: ProductItemData & { variants?: string | VariantGroup[] | null }) => ({
@@ -481,7 +492,16 @@ export default function OwnerDashboard({
             </button>
           </div>
         </div>
-        {confirmModalElement}
+        {wifiQrItem && (
+        <QrModal
+          title={`QR Wi-Fi${wifiQrItem.label ? ` (${wifiQrItem.label})` : ""}: ${wifiQrItem.ssid}`}
+          subtitle="Scan pakai kamera HP Android/iPhone untuk langsung terhubung ke Wi-Fi ini"
+          value={buildWifiQrPayload(wifiQrItem.ssid, wifiQrItem.password, wifiQrItem.security)}
+          onClose={() => setWifiQrItem(null)}
+        />
+      )}
+
+      {confirmModalElement}
       </div>
     );
   }
@@ -2056,9 +2076,12 @@ export default function OwnerDashboard({
                 <>
                   <div className="flex items-center justify-between gap-4">
                     <div>
-                      <h2 className="text-base font-bold text-slate-900">Wi-Fi Toko / Kafe</h2>
+                      <h2 className="text-base font-bold text-slate-900">
+                        Wi-Fi Toko / Kafe (Multi Wi-Fi)
+                      </h2>
                       <p className="text-xs text-slate-500">
-                        Pelanggan bisa salin password 1 klik atau scan QR Wi-Fi langsung dari kartu.
+                        Tambahkan 1 atau beberapa jaringan Wi-Fi (misal: Lantai 1, Lantai 2,
+                        Outdoor). Pelanggan bisa salin password 1 klik atau scan QR Wi-Fi.
                       </p>
                     </div>
                     <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
@@ -2072,51 +2095,155 @@ export default function OwnerDashboard({
                     </label>
                   </div>
 
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-700">
-                        Nama Wi-Fi (SSID)
-                      </label>
-                      <input
-                        type="text"
-                        value={current.wifiSsid}
-                        onChange={(e) => updateCurrent({ wifiSsid: e.target.value })}
-                        placeholder="Contoh: KopiSenja_Guest"
-                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-700">
-                        Keamanan Jaringan
-                      </label>
-                      <select
-                        value={current.wifiSecurity}
-                        onChange={(e) =>
-                          updateCurrent({ wifiSecurity: e.target.value as "WPA" | "WEP" | "nopass" })
-                        }
-                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
-                      >
-                        <option value="WPA">WPA / WPA2 / WPA3 (Umum)</option>
-                        <option value="WEP">WEP</option>
-                        <option value="nopass">Tanpa Password (Terbuka)</option>
-                      </select>
-                    </div>
-                  </div>
+                  <div className="space-y-3">
+                    {current.wifiNetworks.length === 0 ? (
+                      <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-xs text-slate-500">
+                        Belum ada jaringan Wi-Fi. Klik tombol di bawah untuk menambahkan Wi-Fi
+                        pertama Anda.
+                      </div>
+                    ) : (
+                      current.wifiNetworks.map((wifi, idx) => (
+                        <div
+                          key={wifi.id || idx}
+                          className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-blue-600 text-[11px] font-extrabold text-white">
+                                {idx + 1}
+                              </span>
+                              <span className="text-xs font-extrabold text-slate-800">
+                                {wifi.label || wifi.ssid || `Jaringan Wi-Fi #${idx + 1}`}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              {wifi.ssid.trim() && (
+                                <button
+                                  type="button"
+                                  onClick={() => setWifiQrItem(wifi)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-100"
+                                >
+                                  <QrCode className="h-3.5 w-3.5" /> QR Wi-Fi
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = current.wifiNetworks.filter((_, i) => i !== idx);
+                                  updateCurrent({ wifiNetworks: next });
+                                }}
+                                title="Hapus Wi-Fi"
+                                className="rounded-lg p-1.5 text-red-500 hover:bg-red-50"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </div>
 
-                  {current.wifiSecurity !== "nopass" && (
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-700">
-                        Password Wi-Fi
-                      </label>
-                      <input
-                        type="text"
-                        value={current.wifiPassword}
-                        onChange={(e) => updateCurrent({ wifiPassword: e.target.value })}
-                        placeholder="Masukkan password Wi-Fi tamu"
-                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
-                      />
-                    </div>
-                  )}
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <div>
+                              <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                                Area / Label (Opsional)
+                              </label>
+                              <input
+                                type="text"
+                                value={wifi.label}
+                                onChange={(e) => {
+                                  const next = [...current.wifiNetworks];
+                                  next[idx] = { ...next[idx], label: e.target.value };
+                                  updateCurrent({ wifiNetworks: next });
+                                }}
+                                placeholder="Contoh: Lantai 1 / Indoor / Outdoor"
+                                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                                Nama Wi-Fi (SSID) *
+                              </label>
+                              <input
+                                type="text"
+                                value={wifi.ssid}
+                                onChange={(e) => {
+                                  const next = [...current.wifiNetworks];
+                                  next[idx] = { ...next[idx], ssid: e.target.value };
+                                  updateCurrent({ wifiNetworks: next });
+                                }}
+                                placeholder="Contoh: KopiSenja_Lt1"
+                                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <div>
+                              <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                                Keamanan Jaringan
+                              </label>
+                              <select
+                                value={wifi.security}
+                                onChange={(e) => {
+                                  const next = [...current.wifiNetworks];
+                                  next[idx] = {
+                                    ...next[idx],
+                                    security: e.target.value as "WPA" | "WEP" | "nopass",
+                                  };
+                                  updateCurrent({ wifiNetworks: next });
+                                }}
+                                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500"
+                              >
+                                <option value="WPA">WPA / WPA2 / WPA3 (Umum)</option>
+                                <option value="WEP">WEP</option>
+                                <option value="nopass">Tanpa Password (Terbuka)</option>
+                              </select>
+                            </div>
+                            {wifi.security !== "nopass" && (
+                              <div>
+                                <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                                  Password Wi-Fi
+                                </label>
+                                <input
+                                  type="text"
+                                  value={wifi.password}
+                                  onChange={(e) => {
+                                    const next = [...current.wifiNetworks];
+                                    next[idx] = { ...next[idx], password: e.target.value };
+                                    updateCurrent({ wifiNetworks: next });
+                                  }}
+                                  placeholder="Masukkan password Wi-Fi"
+                                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500"
+                                />
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ))
+                    )}
+
+                    {current.wifiNetworks.length < 10 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateCurrent({
+                            wifiNetworks: [
+                              ...current.wifiNetworks,
+                              {
+                                id: `wifi-${Date.now()}`,
+                                label: "",
+                                ssid: "",
+                                password: "",
+                                security: "WPA",
+                              },
+                            ],
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-blue-300 bg-blue-50/50 px-4 py-2.5 text-xs font-bold text-blue-700 hover:bg-blue-50"
+                      >
+                        <Plus className="h-4 w-4" /> Tambah Jaringan Wi-Fi (
+                        {current.wifiNetworks.length}/10)
+                      </button>
+                    )}
+                  </div>
                 </>
               )}
             </div>
@@ -3095,6 +3222,15 @@ export default function OwnerDashboard({
           subtitle="Pelanggan yang scan QR ini otomatis terisi Nomor Meja saat memesan"
           value={`${origin}/c/${publicSlug}?meja=${tableQrNumber}`}
           onClose={() => setTableQrNumber(null)}
+        />
+      )}
+
+      {wifiQrItem && (
+        <QrModal
+          title={`QR Wi-Fi${wifiQrItem.label ? ` (${wifiQrItem.label})` : ""}: ${wifiQrItem.ssid}`}
+          subtitle="Scan pakai kamera HP Android/iPhone untuk langsung terhubung ke Wi-Fi ini"
+          value={buildWifiQrPayload(wifiQrItem.ssid, wifiQrItem.password, wifiQrItem.security)}
+          onClose={() => setWifiQrItem(null)}
         />
       )}
 

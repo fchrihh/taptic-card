@@ -7,6 +7,7 @@ import { getSession } from "@/lib/auth";
 import { isCardBusiness, isCardPro, PLAN_LIMITS } from "@/lib/plans";
 import { isValidQrisPayload } from "@/lib/qris";
 import { parseVariants } from "@/lib/variants";
+import { parseWifiNetworks } from "@/lib/wifi";
 import CardActivationForm from "@/components/CardActivationForm";
 import PublicCardView, { PublicCardData } from "@/components/PublicCardView";
 
@@ -225,6 +226,9 @@ export default async function CardSlugPage({
     wifiSsid: card.wifiSsid,
     wifiPassword: card.wifiPassword,
     wifiSecurity: card.wifiSecurity,
+    wifiNetworks: isPro
+      ? parseWifiNetworks(card.wifiList, card.wifiSsid, card.wifiPassword, card.wifiSecurity)
+      : [],
     showContact: card.showContact,
     whatsappNumber: card.whatsappNumber,
     whatsappMessage: card.whatsappMessage,

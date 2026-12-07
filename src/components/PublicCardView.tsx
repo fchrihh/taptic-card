@@ -33,6 +33,7 @@ import {
   resolveSelectedVariants,
   type VariantGroup,
 } from "@/lib/variants";
+import type { WifiNetworkItem } from "@/lib/wifi";
 import QrModal from "./QrModal";
 import RecentOrderBanner from "./RecentOrderBanner";
 import SocialIcon from "./SocialIcon";
@@ -83,6 +84,7 @@ export interface PublicCardData {
   wifiSsid: string;
   wifiPassword: string;
   wifiSecurity: string;
+  wifiNetworks?: WifiNetworkItem[];
   showContact: boolean;
   whatsappNumber: string;
   whatsappMessage: string;
@@ -123,11 +125,29 @@ const PLATFORM_LABELS: Record<string, string> = {
 
 export default function PublicCardView({ card }: { card: PublicCardData }) {
   const router = useRouter();
-  const [showPass, setShowPass] = useState(false);
-  const [copiedWifi, setCopiedWifi] = useState(false);
+  const [revealedWifiId, setRevealedWifiId] = useState<string | null>(null);
+  const [copiedWifiId, setCopiedWifiId] = useState<string | null>(null);
   const [copiedPromo, setCopiedPromo] = useState(false);
   const [copiedBank, setCopiedBank] = useState(false);
-  const [showWifiQr, setShowWifiQr] = useState(false);
+  const [activeWifiQr, setActiveWifiQr] = useState<WifiNetworkItem | null>(null);
+
+  const wifiList: WifiNetworkItem[] = useMemo(() => {
+    if (card.wifiNetworks && card.wifiNetworks.length > 0) return card.wifiNetworks;
+    if (card.wifiSsid.trim()) {
+      return [
+        {
+          id: "wifi-1",
+          label: "",
+          ssid: card.wifiSsid.trim(),
+          password: card.wifiPassword || "",
+          security: (card.wifiSecurity === "WEP" || card.wifiSecurity === "nopass"
+            ? card.wifiSecurity
+            : "WPA") as "WPA" | "WEP" | "nopass",
+        },
+      ];
+    }
+    return [];
+  }, [card.wifiNetworks, card.wifiSsid, card.wifiPassword, card.wifiSecurity]);
   const [showQrisModal, setShowQrisModal] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState("Semua");
   const [isOpenNow, setIsOpenNow] = useState<boolean | null>(null);
@@ -405,12 +425,6 @@ export default function PublicCardView({ card }: { card: PublicCardData }) {
     ? `https://wa.me/${normalizedWa}?text=${encodeURIComponent(card.whatsappMessage || "")}`
     : "";
 
-  function handleCopyWifi() {
-    navigator.clipboard.writeText(card.wifiPassword);
-    setCopiedWifi(true);
-    setTimeout(() => setCopiedWifi(false), 2000);
-  }
-
   function handleReviewClick() {
     fetch(`/api/cards/${encodeURIComponent(card.slug)}/track`, {
       method: "POST",
@@ -588,66 +602,100 @@ export default function PublicCardView({ card }: { card: PublicCardData }) {
           </div>
         )}
 
-        {/* Wi-Fi Card */}
-        {card.showWifi && card.wifiSsid && (
+        {/* Wi-Fi Card (Single or Multi Wi-Fi) */}
+        {card.showWifi && wifiList.length > 0 && (
           <div className={`rounded-2xl border p-4 shadow-xs ${cardSurface}`}>
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600">
-                  <Wifi className="h-5 w-5" />
-                </div>
-                <div>
-                  <h2 className="text-sm font-bold">Wi-Fi Gratis</h2>
-                  <p className={`text-xs ${mutedText}`}>Jaringan: {card.wifiSsid}</p>
-                </div>
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600">
+                <Wifi className="h-5 w-5" />
               </div>
-              <button
-                type="button"
-                onClick={() => setShowWifiQr(true)}
-                className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-semibold ${subSurface}`}
-              >
-                <QrCode className="h-3.5 w-3.5" />
-                QR Wi-Fi
-              </button>
+              <div>
+                <h2 className="text-sm font-bold">
+                  {wifiList.length > 1 ? `Wi-Fi Gratis (${wifiList.length} Jaringan)` : "Wi-Fi Gratis"}
+                </h2>
+                <p className={`text-xs ${mutedText}`}>
+                  Pilih jaringan sesuai area Anda, lalu salin password atau scan QR
+                </p>
+              </div>
             </div>
 
-            {card.wifiSecurity !== "nopass" && card.wifiPassword && (
-              <div className={`mt-3 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 ${subSurface}`}>
-                <div className="min-w-0 flex-1">
-                  <span className={`block text-[10px] uppercase tracking-wider ${mutedText}`}>
-                    Password Wi-Fi
-                  </span>
-                  <span className="font-mono text-sm font-bold">
-                    {showPass ? card.wifiPassword : "••••••••••••"}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setShowPass((v) => !v)}
-                    className={`rounded-lg p-1.5 ${mutedText} hover:opacity-80`}
-                    title={showPass ? "Sembunyikan" : "Lihat password"}
+            <div className="mt-3 space-y-2.5">
+              {wifiList.map((wifi) => {
+                const isRevealed = revealedWifiId === wifi.id;
+                const isCopied = copiedWifiId === wifi.id;
+                return (
+                  <div
+                    key={wifi.id}
+                    className={`rounded-xl border p-3 ${subSurface}`}
                   >
-                    {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleCopyWifi}
-                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
-                  >
-                    {copiedWifi ? (
-                      <>
-                        <Check className="h-3.5 w-3.5" /> Disalin
-                      </>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        {wifi.label && (
+                          <span className="mb-0.5 inline-block rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-700">
+                            {wifi.label}
+                          </span>
+                        )}
+                        <div className="truncate text-sm font-extrabold">{wifi.ssid}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveWifiQr(wifi)}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300/80 bg-white/80 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-white"
+                      >
+                        <QrCode className="h-3.5 w-3.5" />
+                        QR Wi-Fi
+                      </button>
+                    </div>
+
+                    {wifi.security !== "nopass" && wifi.password ? (
+                      <div className="mt-2 flex items-center justify-between gap-2 border-t border-slate-200/60 pt-2">
+                        <div className="min-w-0 flex-1">
+                          <span className={`block text-[10px] uppercase tracking-wider ${mutedText}`}>
+                            Password
+                          </span>
+                          <span className="font-mono text-xs font-bold">
+                            {isRevealed ? wifi.password : "••••••••••••"}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setRevealedWifiId(isRevealed ? null : wifi.id)}
+                            className={`rounded-lg p-1.5 ${mutedText} hover:opacity-80`}
+                            title={isRevealed ? "Sembunyikan" : "Lihat password"}
+                          >
+                            {isRevealed ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(wifi.password);
+                              setCopiedWifiId(wifi.id);
+                              setTimeout(() => setCopiedWifiId(null), 2000);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                          >
+                            {isCopied ? (
+                              <>
+                                <Check className="h-3.5 w-3.5" /> Disalin
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3.5 w-3.5" /> Salin
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
                     ) : (
-                      <>
-                        <Copy className="h-3.5 w-3.5" /> Salin
-                      </>
+                      <div className={`mt-1.5 text-[11px] ${mutedText}`}>
+                        Jaringan terbuka (tanpa password)
+                      </div>
                     )}
-                  </button>
-                </div>
-              </div>
-            )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -1237,12 +1285,16 @@ export default function PublicCardView({ card }: { card: PublicCardData }) {
         </div>
       )}
 
-      {showWifiQr && (
+      {activeWifiQr && (
         <QrModal
-          title={`Wi-Fi: ${card.wifiSsid}`}
+          title={`Wi-Fi${activeWifiQr.label ? ` (${activeWifiQr.label})` : ""}: ${activeWifiQr.ssid}`}
           subtitle="Scan QR ini menggunakan kamera HP untuk terhubung ke Wi-Fi"
-          value={buildWifiQrPayload(card.wifiSsid, card.wifiPassword, card.wifiSecurity)}
-          onClose={() => setShowWifiQr(false)}
+          value={buildWifiQrPayload(
+            activeWifiQr.ssid,
+            activeWifiQr.password,
+            activeWifiQr.security
+          )}
+          onClose={() => setActiveWifiQr(null)}
         />
       )}
 

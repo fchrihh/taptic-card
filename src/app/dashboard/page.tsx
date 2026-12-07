@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { buildUpgradeWhatsAppUrl, getEffectivePlan, getPlanRemainingDays, isCardPro } from "@/lib/plans";
 import { sendProExpiryReminderEmail } from "@/lib/email";
 import { parseVariants } from "@/lib/variants";
+import { parseWifiNetworks } from "@/lib/wifi";
 import OwnerDashboard, { OwnerCardData } from "@/components/OwnerDashboard";
 
 export const dynamic = "force-dynamic";
@@ -117,6 +118,7 @@ export default async function DashboardPage({
     wifiSecurity: (c.wifiSecurity === "WEP" || c.wifiSecurity === "nopass"
       ? c.wifiSecurity
       : "WPA") as "WPA" | "WEP" | "nopass",
+    wifiNetworks: parseWifiNetworks(c.wifiList, c.wifiSsid, c.wifiPassword, c.wifiSecurity),
     showContact: c.showContact,
     whatsappNumber: c.whatsappNumber,
     whatsappMessage: c.whatsappMessage,
