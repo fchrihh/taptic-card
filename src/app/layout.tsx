@@ -14,20 +14,23 @@ const appUrl = getAppBaseUrl();
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl),
   title: {
-    default: "TapTic — Satu Tap, Bisnis Lebih Pintar",
+    default: "TapTic Card — Kartu Pintar NFC & QR, Kasir POS & Website UMKM",
     template: "%s",
   },
   description:
-    "TapTic menghubungkan kartu pintar NFC & QR dengan Google Review, Wi-Fi instan, Katalog QRIS Dinamis, Kasir POS, dan Website Usaha dalam satu tap.",
+    "TapTic Card menghubungkan kartu pintar NFC & QR dengan Google Review, Multi Wi-Fi instan, Katalog QRIS Dinamis, Kasir POS, dan Website Usaha dalam satu tap.",
   keywords: [
+    "taptic card",
+    "taptic",
+    "taptic indonesia",
     "kartu google review",
     "kartu nfc google review",
     "stand akrilik google review",
     "kartu menu digital kafe",
     "kartu wifi nfc",
     "qris dinamis katalog",
+    "kasir pos umkm",
     "kartu pintar umkm",
-    "taptic",
   ],
   alternates: {
     canonical: appUrl,
@@ -36,8 +39,8 @@ export const metadata: Metadata = {
     type: "website",
     locale: "id_ID",
     url: appUrl,
-    siteName: "TapTic",
-    title: "TapTic — Satu Tap, Bisnis Lebih Pintar",
+    siteName: "TapTic Card",
+    title: "TapTic Card — Kartu Pintar NFC & QR, Kasir POS & Website UMKM",
     description:
       "Hubungkan kartu pintar NFC & QR ke Google Review, Wi-Fi, Katalog QRIS Dinamis, Kasir POS, dan Website Usaha.",
     images: ["/logo-taptic.png"],
