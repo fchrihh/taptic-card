@@ -38,10 +38,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       take: 500,
     });
 
-    const rootDomain =
-      process.env.NEXT_PUBLIC_ROOT_DOMAIN?.trim().toLowerCase() ||
-      new URL(baseUrl).hostname.replace(/^www\./, "");
-
     for (const card of activeCards) {
       const pro = isCardPro(card);
       const preferredSlug = pro && card.customSlug ? card.customSlug : card.slug;
@@ -52,13 +48,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         priority: pro ? 0.7 : 0.5,
       });
 
-      // Include owner's dedicated SEO subdomain website when published!
+      // Use same-host /site/[subdomain] path so sitemap stays 100% valid per Google Sitemap Protocol
       if (pro && card.enableWebsite && card.subdomain) {
         entries.push({
-          url: `https://${card.subdomain}.${rootDomain}`,
+          url: `${baseUrl}/site/${card.subdomain}`,
           lastModified: card.updatedAt,
           changeFrequency: "daily",
-          priority: 0.9,
+          priority: 0.8,
         });
       }
     }
