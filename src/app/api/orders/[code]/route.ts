@@ -55,6 +55,7 @@ export async function GET(
       taxAmount: order.taxAmount,
       totalAmount: order.totalAmount,
       status: order.status,
+      paymentNotifiedAt: order.paymentNotifiedAt ? order.paymentNotifiedAt.toISOString() : null,
       createdAt: order.createdAt.toISOString(),
       updatedAt: order.updatedAt.toISOString(),
       items: order.items,

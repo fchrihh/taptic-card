@@ -168,6 +168,13 @@ export default function PosOrdersBoard({
           </div>
         </div>
 
+        {order.status === "PENDING_PAYMENT" && order.paymentNotifiedAt && (
+          <div className="mb-2.5 flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-2.5 py-2 text-[11px] font-extrabold text-emerald-800">
+            <Bell className="h-3.5 w-3.5 shrink-0 animate-bounce text-emerald-600" />
+            <span>Pelanggan sudah bayar — cek mutasi &amp; verifikasi!</span>
+          </div>
+        )}
+
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {order.tableNumber ? (
             <span className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2 py-1 text-xs font-extrabold text-white">

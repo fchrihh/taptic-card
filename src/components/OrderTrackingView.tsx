@@ -37,6 +37,7 @@ export interface TrackedOrder {
   taxAmount?: number;
   totalAmount: number;
   status: string;
+  paymentNotifiedAt?: string | null;
   createdAt: string;
   updatedAt: string;
   items: {
@@ -78,6 +79,32 @@ export default function OrderTrackingView({
   const [dynamicQris, setDynamicQris] = useState<string | null>(initialDynamicQris);
   const [qrisDataUrl, setQrisDataUrl] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [notifying, setNotifying] = useState(false);
+  const [notifyError, setNotifyError] = useState("");
+
+  async function handleNotifyCashier() {
+    setNotifying(true);
+    setNotifyError("");
+    try {
+      const res = await fetch(
+        `/api/orders/${encodeURIComponent(order.orderCode)}/confirm-payment`,
+        { method: "POST" }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setNotifyError(data.error || "Gagal mengirim notifikasi ke kasir");
+        return;
+      }
+      setOrder((prev) => ({
+        ...prev,
+        paymentNotifiedAt: data.paymentNotifiedAt || new Date().toISOString(),
+      }));
+    } catch {
+      setNotifyError("Gagal terhubung ke server. Silakan coba lagi.");
+    } finally {
+      setNotifying(false);
+    }
+  }
 
   const refreshOrder = useCallback(
     async (silent = true) => {
@@ -283,20 +310,33 @@ export default function OrderTrackingView({
                   Simpan Gambar QRIS (untuk Scan dari Galeri)
                 </a>
               )}
-              {normalizedWa && (
-                <a
-                  href={`https://wa.me/${normalizedWa}?text=${encodeURIComponent(
-                    `Halo ${order.card.businessName}, saya sudah membayar pesanan *${order.orderCode}* (${formatRupiah(
-                      order.totalAmount
-                    )})${order.tableNumber ? ` untuk Meja ${order.tableNumber}` : ""}. Mohon dikonfirmasi ya!`
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+              {order.paymentNotifiedAt ? (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-left text-xs text-emerald-900">
+                  <div className="flex items-center gap-1.5 font-extrabold text-emerald-800">
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                    Notifikasi Pembayaran Terkirim ke Kasir!
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-emerald-700">
+                    Kasir sudah menerima notifikasi untuk memverifikasi pembayaran{" "}
+                    <strong>{formatRupiah(order.totalAmount)}</strong>. Status pesanan ini otomatis
+                    berubah begitu kasir mengonfirmasi.
+                  </p>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={notifying}
+                  onClick={handleNotifyCashier}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-xs font-extrabold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60"
                 >
-                  <MessageCircle className="h-4 w-4" />
-                  Konfirmasi Pembayaran via WhatsApp
-                </a>
+                  <Bell className="h-4 w-4" />
+                  {notifying
+                    ? "Mengirim Notifikasi ke Kasir..."
+                    : "Saya Sudah Bayar — Konfirmasi ke Kasir"}
+                </button>
+              )}
+              {notifyError && (
+                <p className="text-[11px] font-semibold text-red-600">{notifyError}</p>
               )}
             </div>
           </div>

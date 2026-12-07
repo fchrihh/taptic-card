@@ -180,8 +180,9 @@ model Order {
   totalAmount    Int
   cashReceived   Int         @default(0)
   changeAmount   Int         @default(0)
-  status         String      @default("PENDING_PAYMENT") @db.VarChar(30)
-  paidAt         DateTime?
+  status            String      @default("PENDING_PAYMENT") @db.VarChar(30)
+  paymentNotifiedAt DateTime?
+  paidAt            DateTime?
   items          OrderItem[]
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt

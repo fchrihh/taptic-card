@@ -112,6 +112,7 @@ export interface PosOrder {
   cashReceived: number;
   changeAmount: number;
   status: string;
+  paymentNotifiedAt?: string | null;
   paidAt: string | null;
   createdAt: string;
   updatedAt: string;

@@ -61,6 +61,7 @@ export default function PosApp({
 
   const audioRef = useRef<AudioContext | null>(null);
   const knownIdsRef = useRef<Set<string> | null>(null);
+  const notifiedPaymentIdsRef = useRef<Set<string> | null>(null);
   const lastChimeRef = useRef(0);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -151,6 +152,31 @@ export default function PosApp({
         setOrders(list);
 
         const known = knownIdsRef.current;
+        const knownNotified = notifiedPaymentIdsRef.current;
+
+        if (knownNotified) {
+          const newlyPaidClaim = list.filter(
+            (o) =>
+              o.status === "PENDING_PAYMENT" &&
+              Boolean(o.paymentNotifiedAt) &&
+              !knownNotified.has(o.id)
+          );
+          if (newlyPaidClaim.length > 0) {
+            const first = newlyPaidClaim[0];
+            showToast(
+              `✅ Pelanggan ${first.customerName} (${first.orderCode} • ${rp(
+                first.totalAmount
+              )}) SUDAH BAYAR! Klik untuk cek & verifikasi →`,
+              "alert"
+            );
+            lastChimeRef.current = Date.now();
+            playChime();
+          }
+        }
+        notifiedPaymentIdsRef.current = new Set(
+          list.filter((o) => Boolean(o.paymentNotifiedAt)).map((o) => o.id)
+        );
+
         if (known) {
           const fresh = list.filter(
             (o) => !known.has(o.id) && o.source === "ONLINE" && o.status === "PENDING_PAYMENT"
