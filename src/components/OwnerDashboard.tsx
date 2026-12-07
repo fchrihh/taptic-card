@@ -346,6 +346,10 @@ export default function OwnerDashboard({
           promoDiscountType: current.promoDiscountType,
           promoDiscountValue: current.promoDiscountValue,
           promoMinOrder: current.promoMinOrder,
+          enableLoyalty: current.enableLoyalty,
+          loyaltyTarget: current.loyaltyTarget,
+          loyaltyReward: current.loyaltyReward,
+          loyaltyMinOrder: current.loyaltyMinOrder,
           showHours: current.showHours,
           openTime: current.openTime,
           closeTime: current.closeTime,
@@ -1728,16 +1732,17 @@ export default function OwnerDashboard({
                               : "Nominal Diskon (Rp)"}
                           </label>
                           <input
-                            type="number"
-                            min={0}
-                            max={current.promoDiscountType === "PERCENT" ? 100 : 100000000}
+                            type="text"
+                            inputMode="numeric"
                             disabled={!isBiz || current.promoDiscountType === "NONE"}
-                            value={current.promoDiscountValue}
-                            onChange={(e) =>
+                            value={current.promoDiscountValue > 0 ? String(current.promoDiscountValue) : ""}
+                            onChange={(e) => {
+                              const raw = parseInt(e.target.value.replace(/\D/g, ""), 10) || 0;
+                              const maxVal = current.promoDiscountType === "PERCENT" ? 100 : 100000000;
                               updateCurrent({
-                                promoDiscountValue: Math.max(0, Number(e.target.value) || 0),
-                              })
-                            }
+                                promoDiscountValue: Math.max(0, Math.min(maxVal, raw)),
+                              });
+                            }}
                             placeholder={current.promoDiscountType === "PERCENT" ? "10" : "5000"}
                             className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 disabled:bg-slate-100"
                           />
@@ -1747,15 +1752,16 @@ export default function OwnerDashboard({
                             Minimal Belanja (Rp)
                           </label>
                           <input
-                            type="number"
-                            min={0}
+                            type="text"
+                            inputMode="numeric"
                             disabled={!isBiz || current.promoDiscountType === "NONE"}
-                            value={current.promoMinOrder}
-                            onChange={(e) =>
+                            value={current.promoMinOrder > 0 ? String(current.promoMinOrder) : ""}
+                            onChange={(e) => {
+                              const raw = parseInt(e.target.value.replace(/\D/g, ""), 10) || 0;
                               updateCurrent({
-                                promoMinOrder: Math.max(0, Number(e.target.value) || 0),
-                              })
-                            }
+                                promoMinOrder: Math.max(0, Math.min(100000000, raw)),
+                              });
+                            }}
                             placeholder="0 (tanpa minimal)"
                             className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 disabled:bg-slate-100"
                           />
@@ -1801,15 +1807,22 @@ export default function OwnerDashboard({
                             Target Stamp (2 – 50)
                           </label>
                           <input
-                            type="number"
-                            min={2}
-                            max={50}
-                            value={current.loyaltyTarget}
-                            onChange={(e) =>
+                            type="text"
+                            inputMode="numeric"
+                            value={current.loyaltyTarget > 0 ? String(current.loyaltyTarget) : ""}
+                            onChange={(e) => {
+                              const digits = e.target.value.replace(/\D/g, "");
+                              const raw = digits ? parseInt(digits, 10) : 0;
                               updateCurrent({
-                                loyaltyTarget: Math.max(2, Math.min(50, Number(e.target.value) || 10)),
-                              })
-                            }
+                                loyaltyTarget: Math.min(50, raw),
+                              });
+                            }}
+                            onBlur={() => {
+                              if (current.loyaltyTarget < 2) {
+                                updateCurrent({ loyaltyTarget: 10 });
+                              }
+                            }}
+                            placeholder="10"
                             className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold outline-none focus:border-indigo-500"
                           />
                         </div>
@@ -1830,14 +1843,15 @@ export default function OwnerDashboard({
                             Min. Belanja per Stamp (Rp)
                           </label>
                           <input
-                            type="number"
-                            min={0}
-                            value={current.loyaltyMinOrder}
-                            onChange={(e) =>
+                            type="text"
+                            inputMode="numeric"
+                            value={current.loyaltyMinOrder > 0 ? String(current.loyaltyMinOrder) : ""}
+                            onChange={(e) => {
+                              const raw = parseInt(e.target.value.replace(/\D/g, ""), 10) || 0;
                               updateCurrent({
-                                loyaltyMinOrder: Math.max(0, Number(e.target.value) || 0),
-                              })
-                            }
+                                loyaltyMinOrder: Math.max(0, Math.min(100000000, raw)),
+                              });
+                            }}
                             placeholder="0 (setiap transaksi)"
                             className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-indigo-500"
                           />
@@ -2632,12 +2646,13 @@ export default function OwnerDashboard({
                         className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                       />
                       <input
-                        type="number"
-                        min={0}
-                        value={prod.price}
+                        type="text"
+                        inputMode="numeric"
+                        value={prod.price > 0 ? String(prod.price) : ""}
                         onChange={(e) => {
+                          const raw = parseInt(e.target.value.replace(/\D/g, ""), 10) || 0;
                           const next = [...current.products];
-                          next[idx] = { ...next[idx], price: Number(e.target.value) || 0 };
+                          next[idx] = { ...next[idx], price: raw };
                           updateCurrent({ products: next });
                         }}
                         placeholder="Harga Jual (Rp)"
@@ -2645,14 +2660,15 @@ export default function OwnerDashboard({
                         className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                       />
                       <input
-                        type="number"
-                        min={0}
-                        value={prod.costPrice ?? 0}
+                        type="text"
+                        inputMode="numeric"
+                        value={(prod.costPrice ?? 0) > 0 ? String(prod.costPrice) : ""}
                         onChange={(e) => {
+                          const raw = parseInt(e.target.value.replace(/\D/g, ""), 10) || 0;
                           const next = [...current.products];
                           next[idx] = {
                             ...next[idx],
-                            costPrice: Math.max(0, Number(e.target.value) || 0),
+                            costPrice: raw,
                           };
                           updateCurrent({ products: next });
                         }}
@@ -2706,22 +2722,22 @@ export default function OwnerDashboard({
                       <div className="flex items-center gap-1.5">
                         <span className="text-[11px] font-semibold text-slate-500">Stok:</span>
                         <input
-                          type="number"
-                          min={0}
-                          value={prod.stock === null || prod.stock === undefined ? "" : prod.stock}
+                          type="text"
+                          inputMode="numeric"
+                          value={prod.stock === null || prod.stock === undefined ? "" : String(prod.stock)}
                           onChange={(e) => {
-                            const raw = e.target.value.trim();
+                            const digits = e.target.value.replace(/\D/g, "");
                             const next = [...current.products];
-                            const val = raw === "" ? null : Math.max(0, Number(raw) || 0);
+                            const val = digits === "" ? null : parseInt(digits, 10);
                             next[idx] = {
                               ...next[idx],
                               stock: val,
-                              ...(val === 0 ? { isAvailable: false } : {}),
+                              isAvailable: val === 0 ? false : true,
                             };
                             updateCurrent({ products: next });
                           }}
                           placeholder="∞ Unlimited"
-                          className="w-24 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs outline-none focus:border-blue-500"
+                          className="w-28 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs outline-none focus:border-blue-500"
                         />
                         {prod.stock !== null && prod.stock !== undefined && prod.stock <= 5 && (
                           <span
@@ -2851,21 +2867,23 @@ export default function OwnerDashboard({
                                 <div className="flex items-center rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs">
                                   <span className="mr-1 text-slate-400">+Rp</span>
                                   <input
-                                    type="number"
-                                    min={0}
-                                    value={opt.priceDelta}
+                                    type="text"
+                                    inputMode="numeric"
+                                    value={opt.priceDelta > 0 ? String(opt.priceDelta) : ""}
                                     onChange={(e) => {
+                                      const raw = parseInt(e.target.value.replace(/\D/g, ""), 10) || 0;
                                       const next = [...current.products];
                                       const groups = [...(prod.variants || [])];
                                       const opts = [...groups[gIdx].options];
                                       opts[oIdx] = {
                                         ...opts[oIdx],
-                                        priceDelta: Math.max(0, Number(e.target.value) || 0),
+                                        priceDelta: raw,
                                       };
                                       groups[gIdx] = { ...groups[gIdx], options: opts };
                                       next[idx] = { ...next[idx], variants: groups };
                                       updateCurrent({ products: next });
                                     }}
+                                    placeholder="0"
                                     className="w-16 outline-none"
                                   />
                                 </div>

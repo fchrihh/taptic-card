@@ -821,9 +821,18 @@ export default function PublicCardView({ card }: { card: PublicCardData }) {
                       <p className={`mt-1 line-clamp-2 text-xs ${mutedText}`}>{prod.description}</p>
                     )}
                     <div className="mt-2 flex items-center justify-between gap-2">
-                      <span className="text-sm font-extrabold" style={{ color: card.accentColor }}>
-                        {prod.price > 0 ? formatRupiah(prod.price) : "Hubungi Kami"}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-sm font-extrabold" style={{ color: card.accentColor }}>
+                          {prod.price > 0 ? formatRupiah(prod.price) : "Hubungi Kami"}
+                        </span>
+                        {prod.isAvailable && prod.stock !== 0 && (
+                          <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                            {prod.stock === null || prod.stock === undefined
+                              ? "Stok Ready"
+                              : `Sisa ${prod.stock}`}
+                          </span>
+                        )}
+                      </div>
 
                       {!prod.isAvailable || prod.stock === 0 ? (
                         <span className="rounded-md bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-600">
