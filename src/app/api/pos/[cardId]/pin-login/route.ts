@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { isCardBusiness } from "@/lib/plans";
 import { setPosStaffCookie } from "@/lib/pos-auth";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 const loginSchema = z.object({
   pin: z.string().trim().min(4, "PIN minimal 4 digit").max(20),
@@ -13,6 +14,13 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ cardId: string }> }
 ) {
+  const limited = enforceRateLimit(request, "pos-pin-login", {
+    limit: 15,
+    windowMs: 10 * 60 * 1000,
+    message: "Terlalu banyak percobaan PIN Kasir. Coba lagi beberapa menit lagi.",
+  });
+  if (limited) return limited;
+
   const { cardId } = await context.params;
   const parsed = loginSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {

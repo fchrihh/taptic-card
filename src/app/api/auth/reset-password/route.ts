@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 const resetSchema = z
   .object({
@@ -16,6 +17,13 @@ const resetSchema = z
   });
 
 export async function POST(request: Request) {
+  const limited = enforceRateLimit(request, "auth-reset", {
+    limit: 10,
+    windowMs: 15 * 60 * 1000,
+    message: "Terlalu banyak percobaan reset password. Coba lagi nanti.",
+  });
+  if (limited) return limited;
+
   try {
     const body = await request.json();
     const parsed = resetSchema.safeParse(body);

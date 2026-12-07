@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { setSessionCookie } from "@/lib/auth";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 const loginSchema = z.object({
   email: z.string().min(1, "Email atau username wajib diisi"),
@@ -10,6 +11,13 @@ const loginSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const limited = enforceRateLimit(request, "auth-login", {
+    limit: 15,
+    windowMs: 10 * 60 * 1000,
+    message: "Terlalu banyak percobaan login. Coba lagi beberapa menit lagi.",
+  });
+  if (limited) return limited;
+
   try {
     const body = await request.json();
     const parsed = loginSchema.safeParse(body);

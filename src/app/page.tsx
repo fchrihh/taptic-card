@@ -189,6 +189,9 @@ export default async function HomePage() {
             <a href="#faq" className="transition hover:text-blue-600">
               FAQ
             </a>
+            <Link href="/demo" className="text-indigo-600 transition hover:text-indigo-700">
+              Demo Live
+            </Link>
           </nav>
           <div className="flex items-center gap-1.5 sm:gap-2.5">
             <Link
@@ -249,6 +252,13 @@ export default async function HomePage() {
                 <KeyRound className="h-4 w-4" />
                 Aktivasi Kartu Anda
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+              </Link>
+              <Link
+                href="/demo"
+                className="inline-flex items-center gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/80 px-5 py-3.5 text-sm font-extrabold text-indigo-700 shadow-2xs transition hover:-translate-y-0.5 hover:bg-indigo-100"
+              >
+                <Sparkles className="h-4 w-4" />
+                Lihat Demo Live
               </Link>
               <a
                 href={waOrderUrl}

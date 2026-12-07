@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 interface GooglePlaceResult {
   id?: string;
@@ -25,6 +26,13 @@ export async function GET(request: Request) {
   if (!session) {
     return NextResponse.json({ error: "Silakan login terlebih dahulu" }, { status: 401 });
   }
+
+  const limited = enforceRateLimit(request, "places-search", {
+    limit: 20,
+    windowMs: 5 * 60 * 1000,
+    message: "Terlalu banyak pencarian lokasi. Coba lagi beberapa menit lagi.",
+  });
+  if (limited) return limited;
 
   const { searchParams } = new URL(request.url);
   const query = (searchParams.get("q") || "").trim();

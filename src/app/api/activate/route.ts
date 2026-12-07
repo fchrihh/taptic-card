@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getSession, setSessionCookie } from "@/lib/auth";
 import { TRIAL_DAYS } from "@/lib/plans";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 const activateSchema = z.object({
   slug: z.string().min(1, "Kode kartu wajib diisi"),
@@ -17,6 +18,13 @@ const activateSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const limited = enforceRateLimit(request, "card-activate", {
+    limit: 15,
+    windowMs: 15 * 60 * 1000,
+    message: "Terlalu banyak percobaan aktivasi kartu. Coba lagi nanti.",
+  });
+  if (limited) return limited;
+
   try {
     const body = await request.json();
     const parsed = activateSchema.safeParse(body);

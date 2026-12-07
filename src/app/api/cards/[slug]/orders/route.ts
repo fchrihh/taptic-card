@@ -6,6 +6,7 @@ import { calcTotals, type DiscountType } from "@/lib/pos";
 import { generateOrderCode } from "@/lib/utils";
 import { isEmailConfigured, isValidEmail, sendReceiptEmail } from "@/lib/email";
 import { parseVariants, resolveSelectedVariants } from "@/lib/variants";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import crypto from "crypto";
 
 const createOrderSchema = z.object({
@@ -32,6 +33,13 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ slug: string }> }
 ) {
+  const limited = enforceRateLimit(request, "public-order", {
+    limit: 20,
+    windowMs: 10 * 60 * 1000,
+    message: "Terlalu banyak pesanan dalam waktu singkat. Mohon tunggu sebentar.",
+  });
+  if (limited) return limited;
+
   try {
     const { slug } = await context.params;
     const body = await request.json();
