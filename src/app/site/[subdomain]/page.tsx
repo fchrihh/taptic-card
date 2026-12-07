@@ -299,23 +299,36 @@ export default async function SubdomainWebsitePage({
       ...(card.socials.length > 0
         ? { sameAs: card.socials.map((s) => s.url).filter(Boolean) }
         : {}),
-      ...(card.products.length > 0
+      ...(card.products.some((p) => p.isAvailable && p.price > 0)
         ? {
             hasOfferCatalog: {
               "@type": "OfferCatalog",
               name: card.catalogTitle || "Katalog Produk & Menu",
               itemListElement: card.products
-                .filter((p) => p.isAvailable)
+                .filter((p) => p.isAvailable && p.price > 0)
                 .slice(0, 30)
                 .map((p) => ({
                   "@type": "Offer",
                   priceCurrency: "IDR",
-                  ...(p.price > 0 ? { price: p.price } : {}),
+                  price: p.price,
+                  availability: "https://schema.org/InStock",
+                  url: siteUrl,
                   itemOffered: {
                     "@type": "Product",
                     name: p.name,
                     ...(p.description ? { description: p.description } : {}),
-                    ...(p.imageUrl ? { image: p.imageUrl } : {}),
+                    ...(p.imageUrl
+                      ? { image: p.imageUrl }
+                      : card.logoUrl
+                      ? { image: card.logoUrl }
+                      : {}),
+                    offers: {
+                      "@type": "Offer",
+                      url: siteUrl,
+                      priceCurrency: "IDR",
+                      price: p.price,
+                      availability: "https://schema.org/InStock",
+                    },
                   },
                 })),
             },
