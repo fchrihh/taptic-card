@@ -17,6 +17,7 @@ interface SerperPlaceResult {
   ratingCount?: number;
   cid?: string;
   placeId?: string;
+  place_id?: string;
 }
 
 export async function GET(request: Request) {
@@ -41,10 +42,10 @@ export async function GET(request: Request) {
     ""
   ).trim();
 
-  // 1. Prefer Serper.dev Places API if configured (2,500 FREE searches, no credit card / deposit!)
+  // 1. Prefer Serper.dev Maps API if configured (returns real ChIJ... placeId + cid, 2,500 FREE searches!)
   if (serperKey) {
     try {
-      const res = await fetch("https://google.serper.dev/places", {
+      const res = await fetch("https://google.serper.dev/maps", {
         method: "POST",
         headers: {
           "X-API-KEY": serperKey,
@@ -62,16 +63,16 @@ export async function GET(request: Request) {
       if (!res.ok) {
         const msg =
           (typeof data?.message === "string" && data.message) ||
-          `Serper Places error (${res.status})`;
+          `Serper Maps error (${res.status})`;
         return NextResponse.json({ configured: true, places: [], error: msg }, { status: 502 });
       }
 
       const rawPlaces: SerperPlaceResult[] = Array.isArray(data?.places) ? data.places : [];
       const places = rawPlaces
-        .filter((p) => p.title && (p.placeId || p.cid))
+        .filter((p) => p.title && (p.placeId || p.place_id || p.cid))
         .slice(0, 6)
         .map((p) => {
-          const pid = String(p.placeId || "");
+          const pid = String(p.placeId || p.place_id || "");
           const cid = String(p.cid || "");
           const mapsUrl = cid
             ? `https://www.google.com/maps?cid=${encodeURIComponent(cid)}`
