@@ -25,6 +25,7 @@ export async function PATCH(
     await prisma.productItem.deleteMany({ where: { cardId: id } });
     await prisma.order.deleteMany({ where: { cardId: id } });
     await prisma.posShift.deleteMany({ where: { cardId: id } });
+    await prisma.loyaltyMember.deleteMany({ where: { cardId: id } });
 
     const resetCard = await prisma.card.update({
       where: { id },
@@ -55,6 +56,10 @@ export async function PATCH(
         promoDiscountValue: 0,
         promoMinOrder: 0,
         posPin: "",
+        enableLoyalty: false,
+        loyaltyTarget: 10,
+        loyaltyReward: "Gratis 1 Menu Pilihan",
+        loyaltyMinOrder: 0,
         showHours: false,
         showPayment: false,
         qrisImageUrl: "",

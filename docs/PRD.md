@@ -2,8 +2,8 @@
 
 > **Nama Produk:** TapTic (*"Satu Tap, Bisnis Lebih Pintar"*)
 > **Domain Produksi:** `https://taptic.my.id` & Wildcard Subdomain `*.taptic.my.id`
-> **Versi Dokumen:** 1.0 (Production Release)
-> **Tanggal:** 1 Desember 2026
+> **Versi Dokumen:** 2.0 (3-Tier SaaS + Full POS, KDS, Queue TV, Shift Closing & Loyalty)
+> **Tanggal:** 7 Desember 2026
 > **Status:** Live / Production Ready
 
 ---
@@ -37,27 +37,24 @@ Dengan **satu kartu fisik NFC + QR** dan **satu dashboard dari HP**, pemilik usa
 
 ---
 
-## 3. Model Bisnis & Monetisasi (Freemium)
+## 3. Model Bisnis & Monetisasi (3-Tier Freemium)
 
-Setiap kartu fisik yang baru diaktivasi oleh owner secara otomatis mendapatkan **Gratis Trial PRO 30 Hari**. Jika masa PRO berakhir, kartu **tidak mati** — otomatis turun ke paket **BASIC (Gratis Selamanya)** dan seluruh data PRO tetap tersimpan aman.
+Setiap kartu fisik yang baru diaktivasi oleh owner secara otomatis mendapatkan **Gratis Trial BUSINESS 30 Hari**. Jika masa langganan berakhir, kartu **tidak mati** — otomatis turun ke paket **BASIC (Gratis Selamanya)** dan seluruh data tetap tersimpan aman.
 
-| Fitur | BASIC (Gratis Selamanya) | TAPTIC PRO (Rp 49.000/bln • Rp 499.000/thn) |
-| :--- | :---: | :---: |
-| Halaman Kartu Pintar (`/c/[slug]`) | ✅ | ✅ |
-| Tombol Google Review, Kontak WA & Maps | ✅ | ✅ |
-| Batas Akun Sosial Media | Maks. 2 akun | **Unlimited** |
-| Batas Katalog Produk / Menu | Maks. 5 item | **Unlimited** |
-| Tema Tampilan Kartu | Clean (Default) | **Clean, Warm, Dark + Custom Favicon** |
-| Watermark "Powered by TapTic" | Tampil | **Bisa Disembunyikan** |
-| Custom URL Kartu (`/c/namatoko`) | ❌ | ✅ |
-| Direct Redirect ke Google Review | ❌ | ✅ |
-| Wi-Fi Instan + QR Otomatis | ❌ | ✅ |
-| Banner Promo / Voucher & Jam Buka Otomatis | ❌ | ✅ |
-| Kartu Pembayaran QRIS & Rekening Bank | ❌ | ✅ |
-| Pemesanan Online + QRIS Dinamis + Kode Unik + No. Meja | ❌ | ✅ |
-| Kasir POS Layar Penuh + Struk Thermal, WA & Email Subdomain | ❌ | ✅ |
-| Visual Website Builder + Custom Subdomain (`usaha.taptic.my.id`) + SEO | ❌ | ✅ |
-| Analitik 5 Metrik (Tap, Review, WA, Sosmed, Maps) | Tap & Review | **Lengkap 5 Metrik** |
+| Fitur | BASIC (Gratis) | TAPTIC PRO (Rp 49rb/bln • Rp 499rb/thn) | TAPTIC BUSINESS (Rp 99rb/bln • Rp 999rb/thn) |
+| :--- | :---: | :---: | :---: |
+| Halaman Kartu Pintar (`/c/[slug]`) + Google Review + WA/Maps | ✅ | ✅ | ✅ |
+| Batas Sosial Media & Katalog Menu | 2 Sosmed / 5 Menu | **Unlimited** | **Unlimited** |
+| Tema Premium, Custom Favicon & Hapus Watermark | ❌ | ✅ | ✅ |
+| Link Cantik (`/c/nama`), Direct Review, Wi-Fi QR, Promo & Jam Buka | ❌ | ✅ | ✅ |
+| Analitik 5 Metrik + Auto Cari Link Google Review | Dasar | ✅ | ✅ |
+| Visual Website Builder + Custom Subdomain SEO (`usaha.taptic.my.id`) | ❌ | ✅ | ✅ |
+| Self-Ordering QRIS Dinamis + Kode Unik + QR No. Meja + Notif Bayar Live | ❌ | ❌ | ✅ |
+| Varian/Topping Menu, Voucher Diskon Otomatis & Auto-Stok | ❌ | ❌ | ✅ |
+| Kasir POS Fullscreen + Open Bill + Split Bill + PIN Karyawan | ❌ | ❌ | ✅ |
+| Print Bluetooth Thermal + Email Struk Subdomain (`usaha@taptic.my.id`) | ❌ | ❌ | ✅ |
+| Tutup Shift Kasir (*Cash Drawer Closing* + Auto-Email Owner) & Laba Bersih (HPP) | ❌ | ❌ | ✅ |
+| Layar Dapur (`/kds/[cardId]`), Layar Antrean TV (`/queue/[cardId]`) & Kartu Stamp Loyalty | ❌ | ❌ | ✅ |
 
 ---
 
@@ -179,6 +176,13 @@ Seluruh tombol **Logout** dan aksi **destruktif/fatal** di seluruh aplikasi dili
 - Owner: Hapus produk, hapus sosmed, hapus logo, hapus QRIS, batalkan pesanan.
 - POS: Kosongkan keranjang, hapus pesanan tertahan, batalkan pesanan.
 - Website Builder: Hapus blok website, ganti template website.
+
+### FR-10: Ekosistem Operasional BUSINESS (v2.0)
+- **Tutup Shift Kasir (*Cash Drawer Closing*) & Laba Bersih (HPP):** Input Harga Modal (HPP) opsional per menu yang tersimpan sebagai snapshot pada `OrderItem.costPrice`, KPI Laba Bersih di Laporan POS & ekspor CSV, serta sistem Buka/Tutup Shift Kasir (`PosShift`) dengan hitung selisih kas fisik dan laporan otomatis via email ke Owner.
+- **Open Bill & Split Bill di POS:** Simpan tagihan meja (`Bayar Nanti`), tambah menu susulan langsung ke Open Bill (`/api/owner/cards/[id]/orders/[orderId]/items`), serta `PosSplitBillModal` (Bagi Rata N Orang atau Pilih per Item lengkap dengan QRIS Dinamis per porsi).
+- **Layar Dapur KDS (`/kds/[cardId]`) & Layar Antrean TV (`/queue/[cardId]`):** Tampilan dapur gelap kontras tinggi dengan timer & chime untuk koki/barista, serta layar antrean publik TV dengan panggilan suara otomatis Bahasa Indonesia (TTS).
+- **Kartu Stamp & Member Digital (`LoyaltyMember`):** Auto-stamp per transaksi berdasarkan No. HP pelanggan, cek progres stamp visual di `/c/[slug]`, serta Tab Member di Kasir POS untuk tambah stamp & tukar hadiah.
+- **Notifikasi Bayar Live ke Kasir & Auto Cari Google Review:** Tombol *"Saya Sudah Bayar — Konfirmasi ke Kasir"* di `/order/[code]` langsung memicu alarm & highlight di POS; pencarian bisnis Google Maps otomatis (Serper `/maps` & Google Places) di tab Review Owner Dashboard; serta Export Excel/CSV Mailing Canva di Panel Admin.
 
 ---
 

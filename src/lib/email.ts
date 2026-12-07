@@ -392,12 +392,15 @@ export async function sendProExpiryReminderEmail(opts: {
   slug: string;
   remainingDays: number;
   renewWaUrl: string;
+  planName?: "PRO" | "BUSINESS";
 }): Promise<{ ok: boolean; error?: string }> {
   const to = opts.toEmail.trim().toLowerCase();
   if (!isValidEmail(to) || !isEmailConfigured()) {
     return { ok: false, error: "Email tidak valid atau belum dikonfigurasi" };
   }
 
+  const tier = opts.planName === "BUSINESS" ? "BUSINESS" : "PRO";
+  const isBiz = tier === "BUSINESS";
   const baseUrl = getAppBaseUrl();
   const fromEmail = (process.env.EMAIL_FROM || "struk@taptic.my.id").trim();
   const fromHeader = fromEmail.includes("<") ? fromEmail : `TapTic <${fromEmail}>`;
@@ -405,7 +408,14 @@ export async function sendProExpiryReminderEmail(opts: {
     opts.remainingDays <= 3
       ? `Sisa ${opts.remainingDays} Hari!`
       : `Berakhir dalam ${opts.remainingDays} Hari`;
-  const subject = `[Pengingat TapTic PRO] ${urgentLabel} — ${opts.businessName || opts.slug}`;
+  const subject = `[Pengingat TapTic ${tier}] ${urgentLabel} — ${opts.businessName || opts.slug}`;
+  const headerGradient = isBiz
+    ? "linear-gradient(135deg,#4f46e5,#7c3aed)"
+    : "linear-gradient(135deg,#f59e0b,#ea580c)";
+  const ctaBg = isBiz ? "#4f46e5" : "#f59e0b";
+  const featuresDesc = isBiz
+    ? "Kasir POS, Self-Ordering QRIS Dinamis, Layar Dapur KDS, Kartu Stamp Loyalty, Tutup Shift, Laba Bersih & Website Subdomain"
+    : "Website Subdomain SEO, Wi-Fi QR, Banner Promo, Tema Premium & Unlimited Katalog";
 
   const html = `<!DOCTYPE html>
 <html lang="id">
@@ -415,19 +425,19 @@ export async function sendProExpiryReminderEmail(opts: {
       <td align="center">
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
           <tr>
-            <td style="padding:24px;background:linear-gradient(135deg,#f59e0b,#ea580c);color:#ffffff;text-align:center;">
-              <div style="font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;opacity:0.9;">PENGINGAT LANGGANAN TAPTIC PRO</div>
+            <td style="padding:24px;background:${headerGradient};color:#ffffff;text-align:center;">
+              <div style="font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;opacity:0.9;">PENGINGAT LANGGANAN TAPTIC ${tier}</div>
               <div style="font-size:24px;font-weight:800;margin-top:6px;">${escapeHtml(urgentLabel)}</div>
             </td>
           </tr>
           <tr>
             <td style="padding:24px;font-size:14px;line-height:1.6;color:#334155;">
               <p style="margin-top:0;">Halo <strong>${escapeHtml(opts.ownerName || "Owner")}</strong>,</p>
-              <p>Masa aktif paket <strong>TapTic PRO</strong> untuk usaha <strong>${escapeHtml(opts.businessName || opts.slug)}</strong> (<code>/c/${escapeHtml(opts.slug)}</code>) akan berakhir dalam <strong>${opts.remainingDays} hari lagi</strong>.</p>
-              <p>Perpanjang sekarang agar fitur PRO Anda (Website Subdomain, Kasir POS, QRIS Dinamis, Wi-Fi QR, dan Unlimited Katalog) tetap aktif tanpa gangguan. Tenang, data Anda tetap tersimpan aman.</p>
+              <p>Masa aktif paket <strong>TapTic ${tier}</strong> untuk usaha <strong>${escapeHtml(opts.businessName || opts.slug)}</strong> (<code>/c/${escapeHtml(opts.slug)}</code>) akan berakhir dalam <strong>${opts.remainingDays} hari lagi</strong>.</p>
+              <p>Perpanjang sekarang agar fitur ${tier} Anda (${featuresDesc}) tetap aktif tanpa gangguan. Tenang, data Anda tetap tersimpan aman.</p>
               <div style="margin:24px 0;text-align:center;">
-                <a href="${escapeHtml(opts.renewWaUrl)}" style="display:inline-block;background-color:#f59e0b;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 24px;border-radius:12px;">
-                  Perpanjang TapTic PRO via WhatsApp
+                <a href="${escapeHtml(opts.renewWaUrl)}" style="display:inline-block;background-color:${ctaBg};color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 24px;border-radius:12px;">
+                  Perpanjang TapTic ${tier} via WhatsApp
                 </a>
               </div>
               <div style="text-align:center;">

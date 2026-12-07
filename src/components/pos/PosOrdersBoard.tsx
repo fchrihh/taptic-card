@@ -16,6 +16,9 @@ import {
   MessageCircle,
   Loader2,
   Inbox,
+  Split,
+  Plus,
+  X,
 } from "lucide-react";
 import {
   PAYMENT_LABELS,
@@ -26,12 +29,19 @@ import {
   type PaymentMethod,
   type PosCardInfo,
   type PosOrder,
+  type PosProduct,
 } from "@/lib/pos";
 import { normalizeWhatsApp } from "@/lib/utils";
 import { PaidModal, PosPayModal } from "./PosPayModal";
+import PosSplitBillModal from "./PosSplitBillModal";
 import { useConfirmDialog } from "@/components/ConfirmModal";
 
-type PatchPayload = { status?: string; paymentMethod?: string; cashReceived?: number };
+type PatchPayload = {
+  status?: string;
+  paymentMethod?: string;
+  cashReceived?: number;
+  notes?: string;
+};
 
 const COLUMNS = [
   {
@@ -63,12 +73,14 @@ const COLUMNS = [
 export default function PosOrdersBoard({
   orders,
   card,
+  products = [],
   refreshing,
   onRefresh,
   onUpdate,
 }: {
   orders: PosOrder[];
   card: PosCardInfo;
+  products?: PosProduct[];
   refreshing: boolean;
   onRefresh: () => void;
   onUpdate: (orderId: string, patch: PatchPayload) => Promise<PosOrder | null>;
@@ -79,6 +91,10 @@ export default function PosOrdersBoard({
   const [source, setSource] = useState<"ALL" | "ONLINE" | "POS">("ALL");
   const [view, setView] = useState<"active" | "history">("active");
   const [payTarget, setPayTarget] = useState<PosOrder | null>(null);
+  const [splitTarget, setSplitTarget] = useState<PosOrder | null>(null);
+  const [addItemTarget, setAddItemTarget] = useState<PosOrder | null>(null);
+  const [addingProductId, setAddingProductId] = useState<string | null>(null);
+  const [addItemSearch, setAddItemSearch] = useState("");
   const [paidOrder, setPaidOrder] = useState<PosOrder | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -128,6 +144,37 @@ export default function PosOrdersBoard({
     });
     setPayTarget(null);
     if (updated) setPaidOrder(updated);
+  }
+
+  async function handleSplitComplete(primaryMethod: PaymentMethod, splitNotes: string) {
+    if (!splitTarget) return;
+    const updated = await onUpdate(splitTarget.id, {
+      status: "CONFIRMED",
+      paymentMethod: primaryMethod,
+      cashReceived: primaryMethod === "CASH" ? splitTarget.totalAmount : undefined,
+      notes: splitNotes,
+    });
+    setSplitTarget(null);
+    if (updated) setPaidOrder(updated);
+  }
+
+  async function handleAddItemToOpenBill(productId: string) {
+    if (!addItemTarget) return;
+    setAddingProductId(productId);
+    try {
+      const res = await fetch(`/api/owner/cards/${card.id}/orders/${addItemTarget.id}/items`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: [{ productId, quantity: 1 }] }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAddItemTarget(data.order as PosOrder);
+        onRefresh();
+      }
+    } finally {
+      setAddingProductId(null);
+    }
   }
 
   function OrderCard({ order }: { order: PosOrder }) {
@@ -224,14 +271,39 @@ export default function PosOrdersBoard({
 
         <div className="mt-3 flex flex-wrap gap-1.5">
           {order.status === "PENDING_PAYMENT" && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => setPayTarget(order)}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50"
-            >
-              <CheckCircle2 className="h-4 w-4" /> Terima Pembayaran
-            </button>
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setPayTarget(order)}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-4 w-4" /> Bayar
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setSplitTarget(order)}
+                title="Split Bill (Bagi Rata / per Item)"
+                className="inline-flex items-center justify-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-2.5 text-xs font-extrabold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+              >
+                <Split className="h-3.5 w-3.5" /> Split
+              </button>
+              {products.length > 0 && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setAddItemSearch("");
+                    setAddItemTarget(order);
+                  }}
+                  title="Tambah Menu ke Open Bill"
+                  className="inline-flex items-center justify-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-2.5 text-xs font-extrabold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Menu
+                </button>
+              )}
+            </>
           )}
           {order.status === "CONFIRMED" && (
             <button
@@ -430,6 +502,90 @@ export default function PosOrdersBoard({
           onClose={() => setPayTarget(null)}
           onConfirm={handleConfirmPayment}
         />
+      )}
+
+      {splitTarget && (
+        <PosSplitBillModal
+          card={card}
+          order={splitTarget}
+          onClose={() => setSplitTarget(null)}
+          onComplete={handleSplitComplete}
+        />
+      )}
+
+      {addItemTarget && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/70 p-0 backdrop-blur-xs sm:items-center sm:p-4">
+          <div className="flex max-h-[85vh] w-full max-w-md flex-col rounded-t-3xl bg-white p-5 text-slate-900 shadow-2xl sm:rounded-3xl">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-base font-extrabold">
+                  Tambah Menu — {addItemTarget.orderCode}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {addItemTarget.customerName}
+                  {addItemTarget.tableNumber ? ` • Meja ${addItemTarget.tableNumber}` : ""} • Total
+                  saat ini: <strong>{rp(addItemTarget.totalAmount)}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAddItemTarget(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <input
+              type="text"
+              value={addItemSearch}
+              onChange={(e) => setAddItemSearch(e.target.value)}
+              placeholder="Cari nama menu..."
+              className="mt-3 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-500"
+            />
+            <div className="mt-3 flex-1 space-y-1.5 overflow-y-auto">
+              {products
+                .filter(
+                  (p) =>
+                    p.isAvailable &&
+                    (!addItemSearch.trim() ||
+                      p.name.toLowerCase().includes(addItemSearch.trim().toLowerCase()))
+                )
+                .map((p) => (
+                  <div
+                    key={p.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-bold text-slate-900">{p.name}</div>
+                      <div className="text-[11px] font-semibold text-emerald-700">
+                        {rp(p.price)}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={addingProductId === p.id}
+                      onClick={() => handleAddItemToOpenBill(p.id)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-slate-800 disabled:opacity-50"
+                    >
+                      {addingProductId === p.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Plus className="h-3.5 w-3.5" />
+                      )}
+                      Tambah
+                    </button>
+                  </div>
+                ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setAddItemTarget(null)}
+              className="mt-3 w-full rounded-xl border border-slate-200 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            >
+              Selesai
+            </button>
+          </div>
+        </div>
       )}
 
       {paidOrder && <PaidModal order={paidOrder} card={card} onClose={() => setPaidOrder(null)} />}

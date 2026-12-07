@@ -26,7 +26,7 @@ const HOME_FAQS = [
   },
   {
     q: "Bagaimana cara mengaktifkan kartu baru setelah dibeli?",
-    a: "Cukup tap kartu NFC atau scan QR pada fisik kartu Anda, masukkan PIN Aktivasi dari kemasan, lalu buat akun owner. Anda langsung bisa mengatur isi kartu dari HP dan otomatis mendapat Gratis Trial PRO 30 Hari.",
+    a: "Cukup tap kartu NFC atau scan QR pada fisik kartu Anda, masukkan PIN Aktivasi dari kemasan, lalu buat akun owner. Anda langsung bisa mengatur isi kartu dari HP dan otomatis mendapat Gratis Trial BUSINESS 30 Hari.",
   },
   {
     q: "Apakah kartu fisik mati jika paket PRO tidak diperpanjang?",
@@ -178,7 +178,7 @@ export default async function HomePage() {
               <Check className="h-3.5 w-3.5 text-emerald-600" /> Tanpa Install Aplikasi
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <Check className="h-3.5 w-3.5 text-emerald-600" /> Gratis Trial PRO 30 Hari
+              <Check className="h-3.5 w-3.5 text-emerald-600" /> Gratis Trial BUSINESS 30 Hari
             </span>
             <span className="inline-flex items-center gap-1.5">
               <Check className="h-3.5 w-3.5 text-emerald-600" /> QRIS Dinamis &amp; Kasir POS

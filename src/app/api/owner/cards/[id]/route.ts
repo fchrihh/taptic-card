@@ -116,6 +116,11 @@ const updateCardSchema = z.object({
   showCatalog: z.boolean().default(true),
   catalogTitle: z.string().max(100).default("Katalog Produk & Menu"),
 
+  enableLoyalty: z.boolean().default(false),
+  loyaltyTarget: z.number().int().min(2).max(50).default(10),
+  loyaltyReward: z.string().max(200).default("Gratis 1 Menu Pilihan"),
+  loyaltyMinOrder: z.number().int().min(0).max(100000000).default(0),
+
   socials: z.array(socialSchema).default([]),
   products: z.array(productSchema).default([]),
 });
@@ -239,6 +244,7 @@ export async function PATCH(
           enableTableNumber: false,
           promoDiscountType: "NONE" as const,
           promoDiscountValue: 0,
+          enableLoyalty: false,
         }
       : {
           ...cardFields,
@@ -254,6 +260,7 @@ export async function PATCH(
           showPayment: false,
           enableOrdering: false,
           enableTableNumber: false,
+          enableLoyalty: false,
           showWifi: false,
         };
 

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requirePosAccess } from "@/lib/pos-auth";
 import { calcTotals } from "@/lib/pos";
+import { awardLoyaltyStampIfEligible } from "@/lib/loyalty";
 import { generateOrderCode } from "@/lib/utils";
 import { parseVariants, resolveSelectedVariants } from "@/lib/variants";
 
@@ -193,6 +194,15 @@ export async function POST(
         include: { items: true },
       });
     });
+
+    if (d.payNow && order.customerPhone) {
+      awardLoyaltyStampIfEligible({
+        cardId: id,
+        phone: order.customerPhone,
+        name: order.customerName,
+        orderTotal: order.totalAmount,
+      }).catch(() => {});
+    }
 
     return NextResponse.json({ order }, { status: 201 });
   } catch (error) {

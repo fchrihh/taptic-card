@@ -37,6 +37,7 @@ import QrModal from "./QrModal";
 import RecentOrderBanner from "./RecentOrderBanner";
 import SocialIcon from "./SocialIcon";
 import VariantPickerModal from "./VariantPickerModal";
+import LoyaltyCardWidget from "./LoyaltyCardWidget";
 
 export interface PublicCardData {
   slug: string;
@@ -57,6 +58,10 @@ export interface PublicCardData {
   promoDiscountType?: "NONE" | "PERCENT" | "NOMINAL";
   promoDiscountValue?: number;
   promoMinOrder?: number;
+  enableLoyalty?: boolean;
+  loyaltyTarget?: number;
+  loyaltyReward?: string;
+  loyaltyMinOrder?: number;
   showHours: boolean;
   openTime: string;
   closeTime: string;
@@ -705,6 +710,19 @@ export default function PublicCardView({ card }: { card: PublicCardData }) {
               </div>
             )}
           </div>
+        )}
+
+        {/* Loyalty Stamp Card (BUSINESS) */}
+        {card.enableLoyalty && (
+          <LoyaltyCardWidget
+            slug={card.slug}
+            target={card.loyaltyTarget || 10}
+            reward={card.loyaltyReward || "Gratis 1 Menu Pilihan"}
+            minOrder={card.loyaltyMinOrder || 0}
+            cardSurface={cardSurface}
+            subSurface={subSurface}
+            mutedText={mutedText}
+          />
         )}
 
         {/* Social Links */}

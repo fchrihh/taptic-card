@@ -106,6 +106,10 @@ export interface OwnerCardData {
   promoDiscountType: "NONE" | "PERCENT" | "NOMINAL";
   promoDiscountValue: number;
   promoMinOrder: number;
+  enableLoyalty: boolean;
+  loyaltyTarget: number;
+  loyaltyReward: string;
+  loyaltyMinOrder: number;
   showHours: boolean;
   openTime: string;
   closeTime: string;
@@ -1760,6 +1764,88 @@ export default function OwnerDashboard({
                     </div>
                   </div>
 
+                  {/* Loyalty Stamp Card (BUSINESS) */}
+                  <div className="space-y-3 border-t border-slate-200 pt-5">
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-1.5 text-base font-bold text-slate-900">
+                          <Sparkles className="h-4 w-4 text-indigo-600" />
+                          Kartu Stamp &amp; Member Digital
+                          {!isBiz && (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-800">
+                              <Crown className="h-2.5 w-2.5" /> BUSINESS
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-500">
+                          Pelanggan kumpulkan stamp otomatis tiap transaksi (by No. HP) dan bisa cek
+                          progres stamp di halaman kartu Anda.
+                        </p>
+                      </div>
+                      <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
+                        <input
+                          type="checkbox"
+                          disabled={!isBiz}
+                          checked={isBiz && current.enableLoyalty}
+                          onChange={(e) => updateCurrent({ enableLoyalty: e.target.checked })}
+                          className="h-5 w-5 rounded border-slate-300 text-indigo-600 disabled:opacity-40"
+                        />
+                        Aktifkan
+                      </label>
+                    </div>
+
+                    {isBiz && current.enableLoyalty && (
+                      <div className="grid gap-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5 sm:grid-cols-3">
+                        <div>
+                          <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                            Target Stamp (2 – 50)
+                          </label>
+                          <input
+                            type="number"
+                            min={2}
+                            max={50}
+                            value={current.loyaltyTarget}
+                            onChange={(e) =>
+                              updateCurrent({
+                                loyaltyTarget: Math.max(2, Math.min(50, Number(e.target.value) || 10)),
+                              })
+                            }
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold outline-none focus:border-indigo-500"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                            Hadiah Saat Penuh
+                          </label>
+                          <input
+                            type="text"
+                            value={current.loyaltyReward}
+                            onChange={(e) => updateCurrent({ loyaltyReward: e.target.value })}
+                            placeholder="Gratis 1 Kopi Pilihan"
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-indigo-500"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                            Min. Belanja per Stamp (Rp)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={current.loyaltyMinOrder}
+                            onChange={(e) =>
+                              updateCurrent({
+                                loyaltyMinOrder: Math.max(0, Number(e.target.value) || 0),
+                              })
+                            }
+                            placeholder="0 (setiap transaksi)"
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-indigo-500"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                   {/* QRIS & Bank Section */}
                   <div className="space-y-4 border-t border-slate-200 pt-5">
                     <div className="flex items-center justify-between gap-4">
@@ -2904,11 +2990,36 @@ export default function OwnerDashboard({
                   </a>
                 </div>
               ) : (
-                <OwnerOrdersTab
-                  cardId={current.id}
-                  businessName={current.businessName}
-                  onPendingCountChange={setPendingOrdersCount}
-                />
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-3">
+                    <span className="text-xs font-bold text-slate-700">
+                      Layar Tambahan (Khusus BUSINESS):
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      <Link
+                        href={`/kds/${current.id}`}
+                        target="_blank"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-amber-600"
+                      >
+                        <Utensils className="h-3.5 w-3.5" /> Layar Dapur (KDS)
+                        <ExternalLink className="h-3 w-3 opacity-80" />
+                      </Link>
+                      <Link
+                        href={`/queue/${current.id}`}
+                        target="_blank"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-emerald-700"
+                      >
+                        <Eye className="h-3.5 w-3.5" /> Layar Antrean TV
+                        <ExternalLink className="h-3 w-3 opacity-80" />
+                      </Link>
+                    </div>
+                  </div>
+                  <OwnerOrdersTab
+                    cardId={current.id}
+                    businessName={current.businessName}
+                    onPendingCountChange={setPendingOrdersCount}
+                  />
+                </div>
               )}
             </div>
           )}

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { buildUpgradeWhatsAppUrl, getPlanRemainingDays, isCardPro } from "@/lib/plans";
+import { buildUpgradeWhatsAppUrl, getEffectivePlan, getPlanRemainingDays, isCardPro } from "@/lib/plans";
 import { sendProExpiryReminderEmail } from "@/lib/email";
 import { parseVariants } from "@/lib/variants";
 import OwnerDashboard, { OwnerCardData } from "@/components/OwnerDashboard";
@@ -40,6 +40,7 @@ export default async function DashboardPage({
       const hoursSinceLast = (now - lastSentMs) / (1000 * 60 * 60);
       // Send at H-7..4 (once), and again at H-3..1 (once after >= 48h)
       if (!lastSentMs || (daysLeft <= 3 && hoursSinceLast >= 48)) {
+        const tier = getEffectivePlan(c) === "BUSINESS" ? "BUSINESS" : "PRO";
         prisma.card
           .update({ where: { id: c.id }, data: { proReminderSentAt: new Date() } })
           .then(() =>
@@ -49,7 +50,8 @@ export default async function DashboardPage({
               businessName: c.businessName,
               slug: c.customSlug || c.slug,
               remainingDays: daysLeft,
-              renewWaUrl: buildUpgradeWhatsAppUrl(c.slug, c.businessName),
+              renewWaUrl: buildUpgradeWhatsAppUrl(c.slug, c.businessName, tier),
+              planName: tier,
             })
           )
           .catch(() => {});
@@ -91,6 +93,10 @@ export default async function DashboardPage({
       : "NONE") as "NONE" | "PERCENT" | "NOMINAL",
     promoDiscountValue: c.promoDiscountValue,
     promoMinOrder: c.promoMinOrder,
+    enableLoyalty: c.enableLoyalty,
+    loyaltyTarget: c.loyaltyTarget,
+    loyaltyReward: c.loyaltyReward,
+    loyaltyMinOrder: c.loyaltyMinOrder,
     showHours: c.showHours,
     openTime: c.openTime,
     closeTime: c.closeTime,

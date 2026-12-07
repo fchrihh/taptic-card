@@ -5,11 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  Award,
   Bell,
+  ChefHat,
   ClipboardList,
   LogOut,
   Maximize,
   Minimize,
+  Monitor,
   Settings,
   ShoppingCart,
   TrendingUp,
@@ -28,11 +31,17 @@ import {
 import PosCashier from "./PosCashier";
 import PosOrdersBoard from "./PosOrdersBoard";
 import PosReports from "./PosReports";
+import PosLoyaltyTab from "./PosLoyaltyTab";
 import PosSettings, { type PosSettingsValues } from "./PosSettings";
 
-type TabKey = "cashier" | "orders" | "reports" | "settings";
+type TabKey = "cashier" | "orders" | "loyalty" | "reports" | "settings";
 
-type PatchPayload = { status?: string; paymentMethod?: string; cashReceived?: number };
+type PatchPayload = {
+  status?: string;
+  paymentMethod?: string;
+  cashReceived?: number;
+  notes?: string;
+};
 
 export default function PosApp({
   card: initialCard,
@@ -300,6 +309,7 @@ export default function PosApp({
   const tabs: { key: TabKey; label: string; icon: React.ReactNode; badge?: number }[] = [
     { key: "cashier", label: "Kasir", icon: <ShoppingCart className="h-4 w-4" /> },
     { key: "orders", label: "Pesanan", icon: <ClipboardList className="h-4 w-4" />, badge: pendingCount },
+    { key: "loyalty", label: "Member", icon: <Award className="h-4 w-4" /> },
     { key: "reports", label: "Laporan", icon: <TrendingUp className="h-4 w-4" /> },
     ...(!isStaff
       ? [{ key: "settings" as TabKey, label: "Pengaturan", icon: <Settings className="h-4 w-4" /> }]
@@ -373,6 +383,22 @@ export default function PosApp({
           <div>{clock}</div>
           <div>{activeCount} diproses</div>
         </div>
+        <Link
+          href={`/kds/${card.id}`}
+          target="_blank"
+          title="Buka Layar Dapur (KDS)"
+          className="hidden items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 xl:inline-flex"
+        >
+          <ChefHat className="h-4 w-4 text-amber-600" /> KDS
+        </Link>
+        <Link
+          href={`/queue/${card.id}`}
+          target="_blank"
+          title="Buka Layar Antrean TV"
+          className="hidden items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 xl:inline-flex"
+        >
+          <Monitor className="h-4 w-4 text-emerald-600" /> TV
+        </Link>
         <button
           type="button"
           onClick={toggleSound}
@@ -429,10 +455,14 @@ export default function PosApp({
           <PosOrdersBoard
             orders={orders}
             card={card}
+            products={products}
             refreshing={refreshing}
             onRefresh={() => fetchOrders(true)}
             onUpdate={updateOrder}
           />
+        </div>
+        <div className={tab === "loyalty" ? "flex min-h-0 flex-1" : "hidden"}>
+          <PosLoyaltyTab card={card} active={tab === "loyalty"} />
         </div>
         <div className={tab === "reports" ? "flex min-h-0 flex-1" : "hidden"}>
           <PosReports card={card} active={tab === "reports"} />

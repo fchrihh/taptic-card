@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { getPosStaffSession } from "@/lib/pos-auth";
+import { awardLoyaltyStampIfEligible } from "@/lib/loyalty";
 
 const patchSchema = z
   .object({
@@ -11,8 +12,9 @@ const patchSchema = z
       .optional(),
     paymentMethod: z.enum(["CASH", "QRIS", "TRANSFER", "CARD"]).optional(),
     cashReceived: z.number().int().min(0).max(1_000_000_000).optional(),
+    notes: z.string().max(400).optional(),
   })
-  .refine((d) => d.status || d.paymentMethod || d.cashReceived !== undefined, {
+  .refine((d) => d.status || d.paymentMethod || d.cashReceived !== undefined || d.notes !== undefined, {
     message: "Tidak ada perubahan",
   });
 
@@ -47,7 +49,7 @@ export async function PATCH(
     return NextResponse.json({ error: "Pesanan tidak ditemukan" }, { status: 404 });
   }
 
-  const { status, paymentMethod, cashReceived } = parsed.data;
+  const { status, paymentMethod, cashReceived, notes } = parsed.data;
   const alreadyPaid = existing.paidAt !== null;
 
   const data: {
@@ -58,7 +60,10 @@ export async function PATCH(
     totalAmount?: number;
     uniqueCode?: number;
     paidAt?: Date;
+    notes?: string;
   } = {};
+
+  if (notes !== undefined) data.notes = notes.trim();
 
   let totalAmount = existing.totalAmount;
 
@@ -99,6 +104,15 @@ export async function PATCH(
     data,
     include: { items: true },
   });
+
+  if (!alreadyPaid && data.paidAt && updated.customerPhone) {
+    awardLoyaltyStampIfEligible({
+      cardId: id,
+      phone: updated.customerPhone,
+      name: updated.customerName,
+      orderTotal: updated.totalAmount,
+    }).catch(() => {});
+  }
 
   return NextResponse.json({ order: updated });
 }

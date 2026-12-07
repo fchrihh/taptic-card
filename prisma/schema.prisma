@@ -116,6 +116,12 @@ model Card {
   showCatalog  Boolean @default(true)
   catalogTitle String  @default("Katalog Produk & Menu")
 
+  // Loyalty Stamp Card (BUSINESS)
+  enableLoyalty   Boolean @default(false)
+  loyaltyTarget   Int     @default(10)
+  loyaltyReward   String  @default("Gratis 1 Menu Pilihan") @db.VarChar(200)
+  loyaltyMinOrder Int     @default(0)
+
   // Detailed Analytics (PRO)
   viewsCount     Int @default(0)
   reviewClicks   Int @default(0)
@@ -123,10 +129,11 @@ model Card {
   socialClicks   Int @default(0)
   mapsClicks     Int @default(0)
 
-  socials  SocialLink[]
-  products ProductItem[]
-  orders   Order[]
-  shifts   PosShift[]
+  socials        SocialLink[]
+  products       ProductItem[]
+  orders         Order[]
+  shifts         PosShift[]
+  loyaltyMembers LoyaltyMember[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -225,4 +232,21 @@ model PosShift {
 
   @@index([cardId, openedAt])
   @@index([cardId, status])
+}
+
+model LoyaltyMember {
+  id            String    @id @default(cuid())
+  cardId        String
+  card          Card      @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  phone         String    @db.VarChar(40)
+  name          String    @default("") @db.VarChar(120)
+  stamps        Int       @default(0)
+  totalStamps   Int       @default(0)
+  redeemedCount Int       @default(0)
+  lastStampAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([cardId, phone])
+  @@index([cardId, updatedAt])
 }
