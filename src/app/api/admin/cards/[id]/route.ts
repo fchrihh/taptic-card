@@ -24,6 +24,7 @@ export async function PATCH(
     await prisma.socialLink.deleteMany({ where: { cardId: id } });
     await prisma.productItem.deleteMany({ where: { cardId: id } });
     await prisma.order.deleteMany({ where: { cardId: id } });
+    await prisma.posShift.deleteMany({ where: { cardId: id } });
 
     const resetCard = await prisma.card.update({
       where: { id },
@@ -50,6 +51,10 @@ export async function PATCH(
         promoTitle: "",
         promoText: "",
         promoCode: "",
+        promoDiscountType: "NONE",
+        promoDiscountValue: 0,
+        promoMinOrder: 0,
+        posPin: "",
         showHours: false,
         showPayment: false,
         qrisImageUrl: "",
@@ -100,23 +105,37 @@ export async function PATCH(
   }
 
   if (body.planAction) {
+    const action = String(body.planAction);
+    const isTargetBiz = action.startsWith("biz_");
+    const isTargetPro = action.startsWith("pro_");
+    const targetPlan = isTargetBiz ? "BUSINESS" : isTargetPro ? "PRO" : "BASIC";
+
     const baseTime =
-      existing.plan === "PRO" &&
+      existing.plan === targetPlan &&
       existing.planExpiresAt &&
       existing.planExpiresAt.getTime() > Date.now()
         ? existing.planExpiresAt.getTime()
         : Date.now();
 
-    if (body.planAction === "pro_30d") {
+    if (action === "pro_30d") {
       updateData.plan = "PRO";
       updateData.planExpiresAt = new Date(baseTime + 30 * 24 * 60 * 60 * 1000);
-    } else if (body.planAction === "pro_1y") {
+    } else if (action === "pro_1y") {
       updateData.plan = "PRO";
       updateData.planExpiresAt = new Date(baseTime + 365 * 24 * 60 * 60 * 1000);
-    } else if (body.planAction === "pro_lifetime") {
+    } else if (action === "pro_lifetime") {
       updateData.plan = "PRO";
       updateData.planExpiresAt = null;
-    } else if (body.planAction === "basic") {
+    } else if (action === "biz_30d") {
+      updateData.plan = "BUSINESS";
+      updateData.planExpiresAt = new Date(baseTime + 30 * 24 * 60 * 60 * 1000);
+    } else if (action === "biz_1y") {
+      updateData.plan = "BUSINESS";
+      updateData.planExpiresAt = new Date(baseTime + 365 * 24 * 60 * 60 * 1000);
+    } else if (action === "biz_lifetime") {
+      updateData.plan = "BUSINESS";
+      updateData.planExpiresAt = null;
+    } else if (action === "basic") {
       updateData.plan = "BASIC";
       updateData.planExpiresAt = null;
       updateData.hideBranding = false;

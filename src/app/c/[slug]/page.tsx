@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { AlertCircle, Ban } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
-import { isCardPro, PLAN_LIMITS } from "@/lib/plans";
+import { isCardBusiness, isCardPro, PLAN_LIMITS } from "@/lib/plans";
 import { isValidQrisPayload } from "@/lib/qris";
 import { parseVariants } from "@/lib/variants";
 import CardActivationForm from "@/components/CardActivationForm";
@@ -57,6 +57,7 @@ export async function generateMetadata({
   }
 
   const isPro = isCardPro(card);
+  const isBiz = isCardBusiness(card);
   const businessName = card.businessName.trim() || "Kartu Bisnis";
   const tagline = card.tagline.trim();
   const defaultTitle = tagline ? `${businessName} — ${tagline}` : businessName;
@@ -159,6 +160,7 @@ export default async function CardSlugPage({
   }
 
   const isPro = isCardPro(card);
+  const isBiz = isCardBusiness(card);
 
   // PRO Feature: Direct 1-Tap Redirect straight to Google Review
   if (isPro && card.directReviewMode && card.googleReviewUrl.trim()) {
@@ -192,25 +194,25 @@ export default async function CardSlugPage({
     promoTitle: card.promoTitle,
     promoText: card.promoText,
     promoCode: card.promoCode,
-    promoDiscountType: (isPro &&
+    promoDiscountType: (isBiz &&
     (card.promoDiscountType === "PERCENT" || card.promoDiscountType === "NOMINAL")
       ? card.promoDiscountType
       : "NONE") as "NONE" | "PERCENT" | "NOMINAL",
-    promoDiscountValue: isPro ? card.promoDiscountValue : 0,
-    promoMinOrder: isPro ? card.promoMinOrder : 0,
+    promoDiscountValue: isBiz ? card.promoDiscountValue : 0,
+    promoMinOrder: isBiz ? card.promoMinOrder : 0,
     showHours: isPro && card.showHours,
     openTime: card.openTime,
     closeTime: card.closeTime,
     openDays: card.openDays,
     showPayment: isPro && card.showPayment,
     qrisImageUrl: card.qrisImageUrl,
-    hasDynamicQris: isPro && isValidQrisPayload(card.qrisPayload),
+    hasDynamicQris: isBiz && isValidQrisPayload(card.qrisPayload),
     bankName: card.bankName,
     bankAccountNumber: card.bankAccountNumber,
     bankAccountHolder: card.bankAccountHolder,
-    enableOrdering: isPro && card.enableOrdering,
-    enableTableNumber: isPro && card.enableOrdering && card.enableTableNumber,
-    enableUniqueCode: isPro && card.enableOrdering && card.enableUniqueCode,
+    enableOrdering: isBiz && card.enableOrdering,
+    enableTableNumber: isBiz && card.enableOrdering && card.enableTableNumber,
+    enableUniqueCode: isBiz && card.enableOrdering && card.enableUniqueCode,
     taxPercent: card.taxPercent,
     serviceChargePercent: card.serviceChargePercent,
     tableCount: card.tableCount,

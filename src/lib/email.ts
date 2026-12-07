@@ -482,3 +482,172 @@ export async function sendProExpiryReminderEmail(opts: {
 
   return { ok: false };
 }
+
+export async function sendShiftClosingEmail(opts: {
+  toEmail: string;
+  businessName: string;
+  subdomain?: string;
+  cashierName: string;
+  openedAt: Date | string;
+  closedAt: Date | string;
+  openingCash: number;
+  cashSales: number;
+  nonCashSales: number;
+  totalSales: number;
+  totalProfit: number;
+  expectedCash: number;
+  closingCash: number;
+  variance: number;
+  orderCount: number;
+  notes?: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const to = opts.toEmail.trim().toLowerCase();
+  if (!isValidEmail(to) || !isEmailConfigured()) {
+    return { ok: false, error: "Email tidak valid atau belum dikonfigurasi" };
+  }
+
+  const defaultFrom = (process.env.EMAIL_FROM || "struk@taptic.my.id").trim();
+  const rootDomain = (process.env.NEXT_PUBLIC_ROOT_DOMAIN || "taptic.my.id")
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, "");
+  const cleanSub = (opts.subdomain || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
+  const resendFromAddress = cleanSub ? `${cleanSub}@${rootDomain}` : defaultFrom;
+  const displayName = opts.businessName?.trim() || "TapTic POS";
+  const resendFromHeader = resendFromAddress.includes("<")
+    ? resendFromAddress
+    : `${displayName} <${resendFromAddress}>`;
+  const smtpFromHeader = defaultFrom.includes("<")
+    ? defaultFrom
+    : `${displayName} <${defaultFrom}>`;
+
+  const fmtTime = (d: Date | string) =>
+    new Date(d).toLocaleString("id-ID", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+
+  const varianceLabel =
+    opts.variance === 0
+      ? "Cocok (Rp 0)"
+      : opts.variance > 0
+      ? `Lebih +${rp(opts.variance)}`
+      : `Kurang -${rp(Math.abs(opts.variance))}`;
+  const varianceColor =
+    opts.variance === 0 ? "#059669" : opts.variance > 0 ? "#2563eb" : "#dc2626";
+
+  const subject = `[Tutup Shift Kasir] ${displayName} • ${rp(opts.totalSales)} (${opts.cashierName})`;
+  const html = `<!DOCTYPE html>
+<html lang="id">
+<body style="margin:0;padding:24px 12px;background-color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
+          <tr>
+            <td style="padding:20px 24px;background-color:#0f172a;color:#ffffff;">
+              <div style="font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#94a3b8;">LAPORAN TUTUP SHIFT KASIR</div>
+              <div style="font-size:20px;font-weight:800;margin-top:4px;">${escapeHtml(displayName)}</div>
+              <div style="font-size:12px;color:#cbd5e1;margin-top:4px;">Kasir: ${escapeHtml(opts.cashierName)} • ${opts.orderCount} transaksi</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:20px 24px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:13px;">
+                <tr>
+                  <td style="padding:5px 0;color:#64748b;">Waktu Shift</td>
+                  <td style="padding:5px 0;text-align:right;font-weight:600;">${escapeHtml(fmtTime(opts.openedAt))} – ${escapeHtml(fmtTime(opts.closedAt))}</td>
+                </tr>
+                <tr>
+                  <td style="padding:5px 0;color:#64748b;">Total Omzet Shift</td>
+                  <td style="padding:5px 0;text-align:right;font-weight:800;color:#2563eb;font-size:15px;">${rp(opts.totalSales)}</td>
+                </tr>
+                <tr>
+                  <td style="padding:5px 0;color:#64748b;">Estimasi Laba Bersih (HPP)</td>
+                  <td style="padding:5px 0;text-align:right;font-weight:700;color:#059669;">${rp(opts.totalProfit)}</td>
+                </tr>
+                <tr>
+                  <td colspan="2" style="padding:8px 0;border-bottom:1px dashed #cbd5e1;"></td>
+                </tr>
+                <tr>
+                  <td style="padding:6px 0;color:#64748b;">Modal Awal Laci</td>
+                  <td style="padding:6px 0;text-align:right;">${rp(opts.openingCash)}</td>
+                </tr>
+                <tr>
+                  <td style="padding:5px 0;color:#64748b;">Penjualan Tunai (Cash)</td>
+                  <td style="padding:5px 0;text-align:right;">${rp(opts.cashSales)}</td>
+                </tr>
+                <tr>
+                  <td style="padding:5px 0;color:#64748b;">Penjualan Non-Tunai (QRIS/Transfer/EDC)</td>
+                  <td style="padding:5px 0;text-align:right;">${rp(opts.nonCashSales)}</td>
+                </tr>
+                <tr>
+                  <td style="padding:6px 0;font-weight:700;">Uang Tunai Seharusnya di Laci</td>
+                  <td style="padding:6px 0;text-align:right;font-weight:700;">${rp(opts.expectedCash)}</td>
+                </tr>
+                <tr>
+                  <td style="padding:5px 0;font-weight:700;">Uang Tunai Fisik Dihitung Kasir</td>
+                  <td style="padding:5px 0;text-align:right;font-weight:700;">${rp(opts.closingCash)}</td>
+                </tr>
+                <tr>
+                  <td style="padding:8px 0;font-weight:800;border-top:1px dashed #cbd5e1;">Selisih Kas</td>
+                  <td style="padding:8px 0;text-align:right;font-weight:800;border-top:1px dashed #cbd5e1;color:${varianceColor};">${escapeHtml(varianceLabel)}</td>
+                </tr>
+              </table>
+              ${
+                opts.notes
+                  ? `<div style="margin-top:14px;padding:10px 12px;background-color:#f8fafc;border-radius:10px;font-size:12px;color:#475569;"><strong>Catatan Kasir:</strong> ${escapeHtml(opts.notes)}</div>`
+                  : ""
+              }
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  if (resendKey) {
+    try {
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ from: resendFromHeader, to: [to], subject, html }),
+      });
+      return res.ok ? { ok: true } : { ok: false, error: `Resend ${res.status}` };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : "Error" };
+    }
+  }
+
+  const smtpHost = process.env.SMTP_HOST?.trim();
+  const smtpUser = process.env.SMTP_USER?.trim();
+  const smtpPass = process.env.SMTP_PASS?.trim();
+  if (smtpHost && smtpUser && smtpPass) {
+    const smtpPort = Number(process.env.SMTP_PORT || 465);
+    const secure =
+      process.env.SMTP_SECURE !== undefined ? process.env.SMTP_SECURE === "true" : smtpPort === 465;
+    try {
+      const transporter = nodemailer.createTransport({
+        host: smtpHost,
+        port: smtpPort,
+        secure,
+        auth: { user: smtpUser, pass: smtpPass },
+      });
+      await transporter.sendMail({ from: smtpFromHeader, to, subject, html });
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : "SMTP Error" };
+    }
+  }
+
+  return { ok: false };
+}

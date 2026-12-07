@@ -30,8 +30,8 @@ model Card {
   status         String    @default("UNACTIVATED") // "UNACTIVATED" | "ACTIVE" | "DISABLED"
   activatedAt    DateTime?
 
-  // Monetization / Freemium Plan
-  plan              String    @default("BASIC") // "BASIC" | "PRO"
+  // Monetization / 3-Tier Plan
+  plan              String    @default("BASIC") // "BASIC" | "PRO" | "BUSINESS"
   planExpiresAt     DateTime?
   proReminderSentAt DateTime?
   hideBranding      Boolean   @default(false)
@@ -126,6 +126,7 @@ model Card {
   socials  SocialLink[]
   products ProductItem[]
   orders   Order[]
+  shifts   PosShift[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -148,6 +149,7 @@ model ProductItem {
   name        String
   category    String  @default("Umum")
   price       Int     @default(0)
+  costPrice   Int     @default(0)
   description String  @default("") @db.VarChar(500)
   imageUrl    String  @default("") @db.VarChar(500)
   isAvailable Boolean @default(true)
@@ -197,6 +199,30 @@ model OrderItem {
   order       Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
   productName String @db.VarChar(150)
   price       Int
+  costPrice   Int    @default(0)
   quantity    Int
   subtotal    Int
+}
+
+model PosShift {
+  id           String    @id @default(cuid())
+  cardId       String
+  card         Card      @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  cashierName  String    @default("Kasir") @db.VarChar(100)
+  openingCash  Int       @default(0)
+  closingCash  Int?
+  expectedCash Int       @default(0)
+  cashSales    Int       @default(0)
+  nonCashSales Int       @default(0)
+  totalSales   Int       @default(0)
+  totalProfit  Int       @default(0)
+  orderCount   Int       @default(0)
+  variance     Int       @default(0)
+  notes        String    @default("") @db.VarChar(300)
+  status       String    @default("OPEN") @db.VarChar(12) // "OPEN" | "CLOSED"
+  openedAt     DateTime  @default(now())
+  closedAt     DateTime?
+
+  @@index([cardId, openedAt])
+  @@index([cardId, status])
 }

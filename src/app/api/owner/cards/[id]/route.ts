@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
-import { isCardPro, PLAN_LIMITS } from "@/lib/plans";
+import { isCardBusiness, isCardPro, PLAN_LIMITS } from "@/lib/plans";
 import { serializeVariants } from "@/lib/variants";
 
 const socialSchema = z.object({
@@ -29,6 +29,7 @@ const productSchema = z.object({
   name: z.string().min(1),
   category: z.string().default("Umum"),
   price: z.number().int().min(0).default(0),
+  costPrice: z.number().int().min(0).default(0),
   description: z.string().default(""),
   imageUrl: z.string().default(""),
   isAvailable: z.boolean().default(true),
@@ -172,6 +173,7 @@ export async function PATCH(
 
     const { socials, products, customSlug, subdomain, ...cardFields } = parsed.data;
     const isPro = isCardPro(existing);
+    const isBiz = isCardBusiness(existing);
 
     const RESERVED_SUBDOMAINS = new Set(["www", "admin", "api", "app", "mail", "panel", "cpanel"]);
     const normalizedCustomSlug = isPro && customSlug ? customSlug.trim().toLowerCase() : null;
@@ -221,12 +223,22 @@ export async function PATCH(
       }
     }
 
-    // Enforce Freemium limits on the server side
-    const safeCardFields = isPro
+    // Enforce 3-Tier limits on the server side (BASIC < PRO < BUSINESS)
+    const safeCardFields = isBiz
       ? {
           ...cardFields,
           customSlug: normalizedCustomSlug,
           subdomain: normalizedSubdomain,
+        }
+      : isPro
+      ? {
+          ...cardFields,
+          customSlug: normalizedCustomSlug,
+          subdomain: normalizedSubdomain,
+          enableOrdering: false,
+          enableTableNumber: false,
+          promoDiscountType: "NONE" as const,
+          promoDiscountValue: 0,
         }
       : {
           ...cardFields,
@@ -236,6 +248,8 @@ export async function PATCH(
           hideBranding: false,
           directReviewMode: false,
           showPromo: false,
+          promoDiscountType: "NONE" as const,
+          promoDiscountValue: 0,
           showHours: false,
           showPayment: false,
           enableOrdering: false,
@@ -272,6 +286,7 @@ export async function PATCH(
               name: p.name.trim(),
               category: p.category.trim() || "Umum",
               price: p.price,
+              costPrice: p.costPrice ?? 0,
               description: p.description.trim(),
               imageUrl: p.imageUrl.trim(),
               isAvailable: p.stock === 0 ? false : p.isAvailable,

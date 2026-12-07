@@ -4,7 +4,7 @@ import { SignJWT, jwtVerify } from "jose";
 import type { Card } from "@prisma/client";
 import { prisma } from "./prisma";
 import { getSession, type SessionPayload } from "./auth";
-import { isCardPro } from "./plans";
+import { isCardBusiness } from "./plans";
 
 export const POS_STAFF_COOKIE = "taptic_pos_staff";
 const STAFF_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
@@ -96,11 +96,11 @@ export async function requirePosAccess(
 
   const session = await getSession();
   if (session && (card.ownerId === session.userId || session.role === "ADMIN")) {
-    if (!isCardPro(card)) {
+    if (!isCardBusiness(card)) {
       return {
         ok: false,
         response: NextResponse.json(
-          { error: "Fitur Kasir POS hanya tersedia untuk paket PRO" },
+          { error: "Fitur Kasir POS hanya tersedia untuk paket TapTic BUSINESS" },
           { status: 403 }
         ),
       };
@@ -111,11 +111,11 @@ export async function requirePosAccess(
   if (!opts.ownerOnly && card.posPin.trim().length >= 4) {
     const staff = await getPosStaffSession(cardId);
     if (staff) {
-      if (!isCardPro(card)) {
+      if (!isCardBusiness(card)) {
         return {
           ok: false,
           response: NextResponse.json(
-            { error: "Fitur Kasir POS hanya tersedia untuk paket PRO" },
+            { error: "Fitur Kasir POS hanya tersedia untuk paket TapTic BUSINESS" },
             { status: 403 }
           ),
         };

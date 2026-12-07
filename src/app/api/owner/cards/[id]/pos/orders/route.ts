@@ -65,7 +65,13 @@ export async function POST(
     const products = await prisma.productItem.findMany({ where: { cardId: id } });
     const productMap = new Map(products.map((p) => [p.id, p]));
 
-    const lines: { productName: string; price: number; quantity: number; subtotal: number }[] = [];
+    const lines: {
+      productName: string;
+      price: number;
+      costPrice: number;
+      quantity: number;
+      subtotal: number;
+    }[] = [];
     const stockUsage = new Map<string, number>();
 
     for (const it of d.items) {
@@ -99,6 +105,7 @@ export async function POST(
       lines.push({
         productName: `${p.name}${resolved.suffix}`.slice(0, 150),
         price: unitPrice,
+        costPrice: p.costPrice || 0,
         quantity: it.quantity,
         subtotal: unitPrice * it.quantity,
       });
@@ -108,6 +115,7 @@ export async function POST(
       lines.push({
         productName: c.name,
         price: c.price,
+        costPrice: 0,
         quantity: c.quantity,
         subtotal: c.price * c.quantity,
       });

@@ -129,7 +129,7 @@ export async function POST(request: Request) {
       data: {
         status: "ACTIVE",
         activatedAt: new Date(),
-        plan: "PRO",
+        plan: "BUSINESS",
         planExpiresAt: trialEndsAt,
         ownerId,
         businessName: businessName.trim(),

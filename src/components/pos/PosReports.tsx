@@ -1,7 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, Loader2, Printer, RefreshCw, TrendingUp } from "lucide-react";
+import {
+  CheckCircle2,
+  Clock,
+  Download,
+  Loader2,
+  Lock,
+  Mail,
+  Play,
+  Printer,
+  RefreshCw,
+  TrendingUp,
+  Wallet,
+} from "lucide-react";
+import { useConfirmDialog } from "@/components/ConfirmModal";
 import {
   PAYMENT_LABELS,
   dateKey,
@@ -15,6 +28,24 @@ import {
   type PosOrder,
   type SummaryRow,
 } from "@/lib/pos";
+
+interface PosShiftData {
+  id: string;
+  cashierName: string;
+  openedAt: string;
+  closedAt: string | null;
+  openingCash: number;
+  cashSales: number;
+  nonCashSales: number;
+  totalSales: number;
+  totalProfit: number;
+  orderCount: number;
+  expectedCash: number;
+  closingCash: number | null;
+  variance: number | null;
+  notes: string;
+  status: string;
+}
 
 type RangeKey = "today" | "yesterday" | "7d" | "30d" | "month";
 
@@ -57,12 +88,41 @@ export default function PosReports({
   card: PosCardInfo;
   active: boolean;
 }) {
+  const { askConfirm, confirmModalElement } = useConfirmDialog();
   const [rangeKey, setRangeKey] = useState<RangeKey>("today");
   const [orders, setOrders] = useState<PosOrder[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  // Shift Closing state
+  const [activeShift, setActiveShift] = useState<PosShiftData | null>(null);
+  const [shiftHistory, setShiftHistory] = useState<PosShiftData[]>([]);
+  const [shiftLoading, setShiftLoading] = useState(false);
+  const [shiftBusy, setShiftBusy] = useState(false);
+  const [shiftToast, setShiftToast] = useState("");
+  const [shiftError, setShiftError] = useState("");
+  const [openingCashInput, setOpeningCashInput] = useState("200000");
+  const [cashierNameInput, setCashierNameInput] = useState("");
+  const [closingCashInput, setClosingCashInput] = useState("");
+  const [closingNotesInput, setClosingNotesInput] = useState("");
+
   const range = useMemo(() => computeRange(rangeKey), [rangeKey]);
+
+  const loadShifts = useCallback(async () => {
+    setShiftLoading(true);
+    try {
+      const res = await fetch(`/api/owner/cards/${card.id}/pos/shifts`, { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setActiveShift(data.activeShift || null);
+        setShiftHistory(Array.isArray(data.history) ? data.history : []);
+      }
+    } catch {
+      // silent
+    } finally {
+      setShiftLoading(false);
+    }
+  }, [card.id]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -86,14 +146,106 @@ export default function PosReports({
   }, [card.id, range]);
 
   useEffect(() => {
-    if (active) load();
-  }, [active, load]);
+    if (active) {
+      load();
+      loadShifts();
+    }
+  }, [active, load, loadShifts]);
+
+  async function handleOpenShift(e: React.FormEvent) {
+    e.preventDefault();
+    setShiftBusy(true);
+    setShiftError("");
+    setShiftToast("");
+    try {
+      const openingCash = Math.max(0, Math.round(Number(openingCashInput) || 0));
+      const res = await fetch(`/api/owner/cards/${card.id}/pos/shifts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          openingCash,
+          cashierName: cashierNameInput.trim() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setShiftError(data.error || "Gagal membuka shift kasir");
+        return;
+      }
+      setShiftToast("Shift kasir dibuka! Semua transaksi mulai sekarang akan direkap ke shift ini.");
+      setCashierNameInput("");
+      await loadShifts();
+    } catch {
+      setShiftError("Gagal terhubung ke server");
+    } finally {
+      setShiftBusy(false);
+    }
+  }
+
+  function handleCloseShiftSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activeShift) return;
+    const closingCash = Math.max(0, Math.round(Number(closingCashInput) || 0));
+    const estVariance = closingCash - activeShift.expectedCash;
+    const varLabel =
+      estVariance === 0
+        ? "Pas (Rp 0)"
+        : estVariance > 0
+        ? `Lebih +${rp(estVariance)}`
+        : `Kurang -${rp(Math.abs(estVariance))}`;
+
+    askConfirm({
+      title: "Tutup Shift Kasir Sekarang?",
+      description: `Kas fisik di laci: ${rp(closingCash)} (Kas seharusnya: ${rp(activeShift.expectedCash)}, Selisih: ${varLabel}). Laporan tutup shift akan otomatis dikirim ke email Owner.`,
+      confirmLabel: "Ya, Tutup Shift & Kirim Laporan",
+      variant: estVariance < 0 ? "danger" : "warning",
+      icon: "danger",
+      onConfirm: async () => {
+        setShiftBusy(true);
+        setShiftError("");
+        setShiftToast("");
+        try {
+          const res = await fetch(`/api/owner/cards/${card.id}/pos/shifts/${activeShift.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              closingCash,
+              notes: closingNotesInput.trim(),
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            setShiftError(data.error || "Gagal menutup shift kasir");
+            return;
+          }
+          setClosingCashInput("");
+          setClosingNotesInput("");
+          setShiftToast(
+            data.emailSent
+              ? "Shift kasir berhasil ditutup & laporan rekap otomatis terkirim ke email Owner!"
+              : "Shift kasir berhasil ditutup dan tersimpan di riwayat."
+          );
+          await loadShifts();
+        } catch {
+          setShiftError("Gagal terhubung ke server");
+        } finally {
+          setShiftBusy(false);
+        }
+      },
+    });
+  }
 
   const stats = useMemo(() => {
     const paid = orders.filter((o) => isRevenueStatus(o.status));
     const revenue = paid.reduce((s, o) => s + o.totalAmount, 0);
+    const itemsRevenue = paid.reduce((s, o) => s + orderSubtotal(o), 0);
+    const totalCost = paid.reduce(
+      (s, o) => s + o.items.reduce((a, i) => a + (i.costPrice || 0) * i.quantity, 0),
+      0
+    );
     const itemsSold = paid.reduce((s, o) => s + o.items.reduce((a, i) => a + i.quantity, 0), 0);
     const discount = paid.reduce((s, o) => s + o.discountAmount, 0);
+    const netProfit = Math.max(0, itemsRevenue - discount - totalCost);
     const tax = paid.reduce((s, o) => s + o.taxAmount, 0);
     const service = paid.reduce((s, o) => s + o.serviceAmount, 0);
     const cancelled = orders.filter((o) => o.status === "CANCELLED").length;
@@ -147,6 +299,8 @@ export default function PosReports({
     return {
       paid,
       revenue,
+      totalCost,
+      netProfit,
       count: paid.length,
       avg: paid.length ? Math.round(revenue / paid.length) : 0,
       itemsSold,
@@ -169,26 +323,33 @@ export default function PosReports({
   function exportCsv() {
     const header = [
       "Kode", "Tanggal", "Sumber", "Jenis", "Meja", "Pelanggan", "Kasir", "Item",
-      "Subtotal", "Diskon", "Service", "Pajak", "Kode Unik", "Total", "Pembayaran", "Status",
+      "Subtotal", "Modal (HPP)", "Diskon", "Laba Bersih", "Service", "Pajak", "Kode Unik", "Total", "Pembayaran", "Status",
     ];
-    const rows = orders.map((o) => [
-      o.orderCode,
-      new Date(o.createdAt).toLocaleString("id-ID"),
-      o.source,
-      o.orderType === "TAKEAWAY" ? "Bawa Pulang" : "Makan di Tempat",
-      o.tableNumber,
-      o.customerName,
-      o.cashierName,
-      o.items.map((i) => `${i.quantity}x ${i.productName}`).join("; "),
-      orderSubtotal(o),
-      o.discountAmount,
-      o.serviceAmount,
-      o.taxAmount,
-      o.uniqueCode,
-      o.totalAmount,
-      PAYMENT_LABELS[o.paymentMethod] || o.paymentMethod,
-      o.status,
-    ]);
+    const rows = orders.map((o) => {
+      const sub = orderSubtotal(o);
+      const cost = o.items.reduce((a, i) => a + (i.costPrice || 0) * i.quantity, 0);
+      const profit = Math.max(0, sub - o.discountAmount - cost);
+      return [
+        o.orderCode,
+        new Date(o.createdAt).toLocaleString("id-ID"),
+        o.source,
+        o.orderType === "TAKEAWAY" ? "Bawa Pulang" : "Makan di Tempat",
+        o.tableNumber,
+        o.customerName,
+        o.cashierName,
+        o.items.map((i) => `${i.quantity}x ${i.productName}`).join("; "),
+        sub,
+        cost,
+        o.discountAmount,
+        profit,
+        o.serviceAmount,
+        o.taxAmount,
+        o.uniqueCode,
+        o.totalAmount,
+        PAYMENT_LABELS[o.paymentMethod] || o.paymentMethod,
+        o.status,
+      ];
+    });
     const csv = "\uFEFF" + [header, ...rows].map((r) => r.map(csvEscape).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -202,6 +363,8 @@ export default function PosReports({
   function printRecap() {
     const rows: SummaryRow[] = [
       { label: "Omzet", value: rp(stats.revenue), bold: true },
+      { label: "Total Modal (HPP)", value: rp(stats.totalCost) },
+      { label: "Estimasi Laba Bersih", value: rp(stats.netProfit), bold: true },
       { label: "Jumlah Transaksi", value: String(stats.count) },
       { label: "Rata-rata / Transaksi", value: rp(stats.avg) },
       { label: "Item Terjual", value: String(stats.itemsSold) },
@@ -225,8 +388,9 @@ export default function PosReports({
 
   const kpis = [
     { label: "Omzet", value: rp(stats.revenue), tone: "bg-emerald-600 text-white" },
+    { label: "Laba Bersih (HPP)", value: rp(stats.netProfit), tone: "bg-indigo-600 text-white" },
     { label: "Transaksi", value: String(stats.count), tone: "bg-white text-slate-900" },
-    { label: "Rata-rata / Transaksi", value: rp(stats.avg), tone: "bg-white text-slate-900" },
+    { label: "Rata-rata", value: rp(stats.avg), tone: "bg-white text-slate-900" },
     { label: "Item Terjual", value: String(stats.itemsSold), tone: "bg-white text-slate-900" },
   ];
 
@@ -267,11 +431,11 @@ export default function PosReports({
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
               {kpis.map((k) => (
                 <div key={k.label} className={`rounded-2xl border border-slate-200 p-4 shadow-xs ${k.tone}`}>
-                  <div className="text-[11px] font-semibold uppercase tracking-wide opacity-70">{k.label}</div>
-                  <div className="mt-1 text-xl font-extrabold sm:text-2xl">{k.value}</div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wide opacity-75">{k.label}</div>
+                  <div className="mt-1 text-lg font-extrabold sm:text-xl">{k.value}</div>
                 </div>
               ))}
             </div>
@@ -331,6 +495,8 @@ export default function PosReports({
                     ["Pesanan Kasir (POS)", `${stats.bySource.get("POS")?.count || 0}x • ${rp(stats.bySource.get("POS")?.amount || 0)}`],
                     ["Makan di Tempat", `${stats.byType.get("DINE_IN")?.count || 0}x`],
                     ["Bawa Pulang", `${stats.byType.get("TAKEAWAY")?.count || 0}x`],
+                    ["Total Modal (HPP)", rp(stats.totalCost)],
+                    ["Laba Bersih", rp(stats.netProfit)],
                     ["Total Diskon", rp(stats.discount)],
                     ["Total Service", rp(stats.service)],
                     ["Total Pajak", rp(stats.tax)],
@@ -363,9 +529,235 @@ export default function PosReports({
                 )}
               </div>
             </div>
+            {/* TUTUP SHIFT KASIR (CASH DRAWER CLOSING) */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
+                    <Wallet className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-extrabold text-slate-900">
+                      Tutup Shift Kasir (Rekonsiliasi Laci Uang)
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      Catat modal awal laci, cocokkan kas fisik saat tutup shift, dan kirim laporan otomatis ke email Owner.
+                    </p>
+                  </div>
+                </div>
+                {activeShift ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
+                    <Clock className="h-3.5 w-3.5" /> Shift Aktif • {activeShift.cashierName}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
+                    Belum Ada Shift Aktif
+                  </span>
+                )}
+              </div>
+
+              {shiftToast && (
+                <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  {shiftToast}
+                </div>
+              )}
+              {shiftError && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
+                  {shiftError}
+                </div>
+              )}
+
+              {shiftLoading && !activeShift && shiftHistory.length === 0 ? (
+                <div className="flex items-center gap-2 py-6 text-xs text-slate-500">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Memuat data shift kasir...
+                </div>
+              ) : !activeShift ? (
+                <form
+                  onSubmit={handleOpenShift}
+                  className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 sm:grid-cols-3 sm:items-end"
+                >
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                      Modal Awal Laci (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      required
+                      value={openingCashInput}
+                      onChange={(e) => setOpeningCashInput(e.target.value)}
+                      placeholder="200000"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                      Nama Kasir (Opsional)
+                    </label>
+                    <input
+                      type="text"
+                      value={cashierNameInput}
+                      onChange={(e) => setCashierNameInput(e.target.value)}
+                      placeholder="Kosongkan untuk nama akun aktif"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={shiftBusy}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    {shiftBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
+                    Buka Shift Kasir
+                  </button>
+                </form>
+              ) : (
+                <div className="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5">
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+                    <div className="rounded-xl bg-white p-2.5 ring-1 ring-slate-200">
+                      <div className="text-[10px] font-semibold text-slate-500">Modal Awal</div>
+                      <div className="text-sm font-extrabold text-slate-900">{rp(activeShift.openingCash)}</div>
+                    </div>
+                    <div className="rounded-xl bg-white p-2.5 ring-1 ring-slate-200">
+                      <div className="text-[10px] font-semibold text-slate-500">Penjualan Tunai</div>
+                      <div className="text-sm font-extrabold text-emerald-700">{rp(activeShift.cashSales)}</div>
+                    </div>
+                    <div className="rounded-xl bg-white p-2.5 ring-1 ring-slate-200">
+                      <div className="text-[10px] font-semibold text-slate-500">Non-Tunai (QRIS/Tf)</div>
+                      <div className="text-sm font-extrabold text-blue-700">{rp(activeShift.nonCashSales)}</div>
+                    </div>
+                    <div className="rounded-xl bg-indigo-600 p-2.5 text-white">
+                      <div className="text-[10px] font-semibold text-indigo-100">Kas Seharusnya</div>
+                      <div className="text-sm font-extrabold">{rp(activeShift.expectedCash)}</div>
+                    </div>
+                    <div className="rounded-xl bg-white p-2.5 ring-1 ring-slate-200">
+                      <div className="text-[10px] font-semibold text-slate-500">Laba Shift ({activeShift.orderCount} trx)</div>
+                      <div className="text-sm font-extrabold text-indigo-700">{rp(activeShift.totalProfit)}</div>
+                    </div>
+                  </div>
+
+                  <form onSubmit={handleCloseShiftSubmit} className="grid gap-3 pt-1 sm:grid-cols-3 sm:items-end">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                        Hitung Uang Tunai Fisik di Laci (Rp) *
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        required
+                        value={closingCashInput}
+                        onChange={(e) => setClosingCashInput(e.target.value)}
+                        placeholder={String(activeShift.expectedCash)}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold outline-none focus:border-indigo-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                        Catatan Shift (Opsional)
+                      </label>
+                      <input
+                        type="text"
+                        value={closingNotesInput}
+                        onChange={(e) => setClosingNotesInput(e.target.value)}
+                        placeholder="Contoh: Beli es batu Rp 10.000 dari laci"
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={shiftBusy || closingCashInput.trim() === ""}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-extrabold text-white shadow-xs hover:bg-slate-800 disabled:opacity-50"
+                    >
+                      {shiftBusy ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <>
+                          <Lock className="h-3.5 w-3.5" />
+                          <Mail className="h-3.5 w-3.5" />
+                        </>
+                      )}
+                      Tutup Shift &amp; Email Owner
+                    </button>
+                  </form>
+                </div>
+              )}
+
+              {shiftHistory.length > 0 && (
+                <div className="space-y-2 pt-2">
+                  <div className="text-xs font-extrabold text-slate-700">Riwayat Tutup Shift Terbaru</div>
+                  <div className="overflow-x-auto rounded-xl border border-slate-200">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 text-[11px] font-bold text-slate-500">
+                        <tr>
+                          <th className="px-3 py-2">Kasir</th>
+                          <th className="px-3 py-2">Waktu</th>
+                          <th className="px-3 py-2 text-right">Omzet</th>
+                          <th className="px-3 py-2 text-right">Laba</th>
+                          <th className="px-3 py-2 text-right">Kas Sistem</th>
+                          <th className="px-3 py-2 text-right">Kas Fisik</th>
+                          <th className="px-3 py-2 text-right">Selisih</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {shiftHistory.map((sh) => {
+                          const v = sh.variance ?? 0;
+                          return (
+                            <tr key={sh.id} className="hover:bg-slate-50/60">
+                              <td className="px-3 py-2 font-bold text-slate-900">
+                                {sh.cashierName}
+                                {sh.notes && (
+                                  <div className="text-[10px] font-normal text-slate-500">{sh.notes}</div>
+                                )}
+                              </td>
+                              <td className="px-3 py-2 text-[11px] text-slate-600">
+                                {new Date(sh.openedAt).toLocaleString("id-ID", {
+                                  day: "2-digit",
+                                  month: "short",
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                                {sh.closedAt
+                                  ? ` – ${new Date(sh.closedAt).toLocaleTimeString("id-ID", {
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    })}`
+                                  : ""}
+                              </td>
+                              <td className="px-3 py-2 text-right font-bold">{rp(sh.totalSales)}</td>
+                              <td className="px-3 py-2 text-right font-bold text-indigo-700">
+                                {rp(sh.totalProfit)}
+                              </td>
+                              <td className="px-3 py-2 text-right">{rp(sh.expectedCash)}</td>
+                              <td className="px-3 py-2 text-right font-bold">
+                                {rp(sh.closingCash ?? 0)}
+                              </td>
+                              <td className="px-3 py-2 text-right">
+                                <span
+                                  className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                                    v === 0
+                                      ? "bg-emerald-100 text-emerald-800"
+                                      : v > 0
+                                      ? "bg-blue-100 text-blue-800"
+                                      : "bg-red-100 text-red-700"
+                                  }`}
+                                >
+                                  {v === 0 ? "Pas" : v > 0 ? `+${rp(v)}` : `-${rp(Math.abs(v))}`}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
           </>
         )}
       </div>
+      {confirmModalElement}
     </div>
   );
 }

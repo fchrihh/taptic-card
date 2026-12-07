@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { AlertCircle, Ban } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { isCardPro } from "@/lib/plans";
+import { isCardBusiness, isCardPro } from "@/lib/plans";
 import { isValidQrisPayload } from "@/lib/qris";
 import { parseVariants } from "@/lib/variants";
 import { getAppBaseUrl } from "@/lib/utils";
@@ -189,6 +189,8 @@ export default async function SubdomainWebsitePage({
     );
   }
 
+  const isBiz = isCardBusiness(card);
+
   const publicData: PublicCardData = {
     slug: card.customSlug || card.slug,
     businessName: card.businessName,
@@ -208,24 +210,25 @@ export default async function SubdomainWebsitePage({
     promoTitle: card.promoTitle,
     promoText: card.promoText,
     promoCode: card.promoCode,
-    promoDiscountType: (card.promoDiscountType === "PERCENT" || card.promoDiscountType === "NOMINAL"
+    promoDiscountType: (isBiz &&
+    (card.promoDiscountType === "PERCENT" || card.promoDiscountType === "NOMINAL")
       ? card.promoDiscountType
       : "NONE") as "NONE" | "PERCENT" | "NOMINAL",
-    promoDiscountValue: card.promoDiscountValue,
-    promoMinOrder: card.promoMinOrder,
+    promoDiscountValue: isBiz ? card.promoDiscountValue : 0,
+    promoMinOrder: isBiz ? card.promoMinOrder : 0,
     showHours: card.showHours,
     openTime: card.openTime,
     closeTime: card.closeTime,
     openDays: card.openDays,
     showPayment: card.showPayment,
     qrisImageUrl: card.qrisImageUrl,
-    hasDynamicQris: isValidQrisPayload(card.qrisPayload),
+    hasDynamicQris: isBiz && isValidQrisPayload(card.qrisPayload),
     bankName: card.bankName,
     bankAccountNumber: card.bankAccountNumber,
     bankAccountHolder: card.bankAccountHolder,
-    enableOrdering: card.enableOrdering,
-    enableTableNumber: card.enableOrdering && card.enableTableNumber,
-    enableUniqueCode: card.enableOrdering && card.enableUniqueCode,
+    enableOrdering: isBiz && card.enableOrdering,
+    enableTableNumber: isBiz && card.enableOrdering && card.enableTableNumber,
+    enableUniqueCode: isBiz && card.enableOrdering && card.enableUniqueCode,
     taxPercent: card.taxPercent,
     serviceChargePercent: card.serviceChargePercent,
     tableCount: card.tableCount,

@@ -133,6 +133,7 @@ export default async function DashboardPage({
       name: p.name,
       category: p.category,
       price: p.price,
+      costPrice: p.costPrice ?? 0,
       description: p.description,
       imageUrl: p.imageUrl,
       isAvailable: p.isAvailable,

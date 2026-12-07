@@ -258,22 +258,28 @@ export default async function HomePage() {
           </div>
         </div>
 
-        {/* Pricing Comparison */}
+        {/* Pricing Comparison — 3 Tiers (BASIC, PRO, BUSINESS) */}
         <div id="paket" className="mt-20">
           <div className="mx-auto max-w-2xl text-center">
             <h2 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
               Pilih Paket Sesuai Kebutuhan Usaha
             </h2>
             <p className="mt-2 text-sm text-slate-600">
-              Setiap aktivasi kartu baru otomatis mendapatkan <strong>Gratis Trial PRO 30 Hari</strong>!
+              Setiap aktivasi kartu baru otomatis mendapatkan{" "}
+              <strong className="text-indigo-700">Gratis Trial BUSINESS 30 Hari</strong> — rasakan
+              semua fitur terlengkap tanpa komitmen!
             </p>
           </div>
 
-          <div className="mx-auto mt-8 grid max-w-4xl gap-6 md:grid-cols-2">
-            {/* BASIC */}
-            <div className="flex flex-col rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
-              <div className="text-sm font-bold text-slate-500">PAKET BASIC</div>
-              <div className="mt-2 text-3xl font-extrabold text-slate-900">Gratis Selamanya</div>
+          <div className="mx-auto mt-8 grid max-w-6xl gap-5 md:grid-cols-3">
+            {/* 1. BASIC */}
+            <div className="flex flex-col rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+                PAKET BASIC
+              </div>
+              <div className="mt-2 text-2xl font-extrabold text-slate-900 sm:text-3xl">
+                Gratis Selamanya
+              </div>
               <p className="mt-1 text-xs text-slate-500">
                 Sudah termasuk saat membeli kartu fisik NFC &amp; QR TapTic.
               </p>
@@ -302,29 +308,32 @@ export default async function HomePage() {
               </a>
             </div>
 
-            {/* PRO */}
-            <div className="relative flex flex-col rounded-3xl border-2 border-amber-400 bg-gradient-to-b from-amber-50/70 to-white p-6 shadow-md sm:p-8">
-              <span className="absolute right-6 top-6 inline-flex items-center gap-1 rounded-full bg-amber-500 px-3 py-1 text-[11px] font-extrabold text-white">
-                <Crown className="h-3.5 w-3.5" /> PALING LARIS
-              </span>
-              <div className="text-sm font-bold text-amber-800">TAPTIC PRO</div>
-              <div className="mt-2 flex flex-wrap items-baseline gap-2">
-                <span className="text-sm font-semibold text-slate-400 line-through">
-                  Rp 99.000
+            {/* 2. PRO */}
+            <div className="flex flex-col rounded-3xl border-2 border-amber-300 bg-gradient-to-b from-amber-50/60 to-white p-6 shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-extrabold uppercase tracking-wider text-amber-800">
+                  TAPTIC PRO
+                </div>
+                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-800">
+                  BRANDING &amp; WEB
                 </span>
-                <span className="text-3xl font-extrabold text-slate-900">Rp 49.000</span>
+              </div>
+              <div className="mt-2 flex flex-wrap items-baseline gap-1.5">
+                <span className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
+                  Rp 49.000
+                </span>
                 <span className="text-sm font-medium text-slate-500">/ bulan</span>
               </div>
               <p className="mt-1 text-xs font-semibold text-amber-800">
-                Atau Rp 499.000 / tahun (Hemat Rp 89.000!)
+                Atau Rp 499.000 / tahun (Hemat Rp 89.000)
               </p>
               <ul className="mt-6 flex-1 space-y-2.5 text-sm text-slate-800">
                 {[
                   "Semua fitur BASIC + Unlimited Sosmed & Katalog",
-                  "Website Builder + Custom Subdomain (usaha.taptic.my.id) + SEO",
-                  "Order Dine-In / Takeaway + QRIS Dinamis + Kode Unik + No. Meja",
-                  "Kasir POS Layar Penuh + Struk Thermal, WA & Email (usaha@taptic.my.id)",
-                  "Wi-Fi QR, Banner Promo Voucher, Jam Buka Otomatis & Analitik",
+                  "Website Builder + Subdomain (usaha.taptic.my.id) + SEO",
+                  "Link Cantik (/c/namausaha) & Mode 1-Tap Direct Review",
+                  "Wi-Fi QR, Banner Promo, Jam Buka & QRIS Statis",
+                  "Analitik 5 Metrik + Cari Link Review Otomatis",
                   "Tema Premium, Custom Favicon & Hapus Watermark",
                 ].map((f) => (
                   <li key={f} className="flex items-start gap-2">
@@ -340,7 +349,55 @@ export default async function HomePage() {
                 className="mt-6 inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 px-5 py-3 text-sm font-extrabold text-white shadow-sm hover:bg-amber-600"
               >
                 <Crown className="h-4 w-4" />
-                Order / Upgrade PRO via WA
+                Order / Upgrade PRO
+              </a>
+            </div>
+
+            {/* 3. BUSINESS */}
+            <div className="relative flex flex-col rounded-3xl border-2 border-indigo-500 bg-gradient-to-b from-indigo-50/80 via-white to-white p-6 shadow-lg">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-extrabold uppercase tracking-wider text-indigo-700">
+                  TAPTIC BUSINESS
+                </div>
+                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-600 px-2.5 py-0.5 text-[10px] font-extrabold text-white">
+                  <Crown className="h-3 w-3" /> PALING LENGKAP
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap items-baseline gap-1.5">
+                <span className="text-sm font-semibold text-slate-400 line-through">
+                  Rp 149.000
+                </span>
+                <span className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
+                  Rp 99.000
+                </span>
+                <span className="text-sm font-medium text-slate-500">/ bulan</span>
+              </div>
+              <p className="mt-1 text-xs font-semibold text-indigo-700">
+                Atau Rp 999.000 / tahun (Hemat Rp 189.000!)
+              </p>
+              <ul className="mt-6 flex-1 space-y-2.5 text-sm text-slate-800">
+                {[
+                  "Semua fitur PRO (Website Builder + Subdomain SEO)",
+                  "Self-Ordering QRIS Dinamis + Kode Unik + QR No. Meja",
+                  "Varian/Topping Menu, Voucher Diskon Otomatis & Auto-Stok",
+                  "Kasir POS Layar Penuh + Notif Bayar Live & Antrean Dapur",
+                  "PIN Kasir Karyawan + Print Bluetooth Thermal + Email Struk",
+                  "Tutup Shift Kasir (Rekonsiliasi Laci) & Laba Bersih (HPP)",
+                ].map((f) => (
+                  <li key={f} className="flex items-start gap-2">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
+                    <span>{f}</span>
+                  </li>
+                ))}
+              </ul>
+              <a
+                href={waOrderUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-6 inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-extrabold text-white shadow-sm hover:bg-indigo-700"
+              >
+                <Crown className="h-4 w-4" />
+                Order / Upgrade BUSINESS
               </a>
             </div>
           </div>

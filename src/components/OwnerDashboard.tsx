@@ -43,7 +43,9 @@ import OwnerOrdersTab from "./OwnerOrdersTab";
 import { isValidQrisPayload } from "@/lib/qris";
 import {
   buildUpgradeWhatsAppUrl,
+  getEffectivePlan,
   getPlanRemainingDays,
+  isCardBusiness,
   isCardPro,
   PLAN_LIMITS,
 } from "@/lib/plans";
@@ -66,6 +68,7 @@ export interface ProductItemData {
   name: string;
   category: string;
   price: number;
+  costPrice?: number;
   description: string;
   imageUrl: string;
   isAvailable: boolean;
@@ -475,9 +478,12 @@ export default function OwnerDashboard({
     );
   }
 
+  const effectivePlan = getEffectivePlan(current);
   const isPro = isCardPro(current);
+  const isBiz = isCardBusiness(current);
   const remainingDays = getPlanRemainingDays(current.planExpiresAt);
-  const upgradeWaUrl = buildUpgradeWhatsAppUrl(current.slug, current.businessName);
+  const upgradeWaUrl = buildUpgradeWhatsAppUrl(current.slug, current.businessName, "PRO");
+  const upgradeBizWaUrl = buildUpgradeWhatsAppUrl(current.slug, current.businessName, "BUSINESS");
   const maxSocials = isPro ? PLAN_LIMITS.PRO.maxSocials : PLAN_LIMITS.BASIC.maxSocials;
   const maxProducts = isPro ? PLAN_LIMITS.PRO.maxProducts : PLAN_LIMITS.BASIC.maxProducts;
 
@@ -487,6 +493,7 @@ export default function OwnerDashboard({
     shortLabel: string;
     icon: React.ReactNode;
     proOnly?: boolean;
+    bizOnly?: boolean;
     badge?: number;
   }[] = [
     { key: "profile", label: "Profil & SEO", shortLabel: "Profil", icon: <Store className="h-4 w-4" /> },
@@ -500,7 +507,7 @@ export default function OwnerDashboard({
       label: "Pesanan",
       shortLabel: "Pesanan",
       icon: <ClipboardList className="h-4 w-4" />,
-      proOnly: true,
+      bizOnly: true,
       badge: pendingOrdersCount,
     },
   ];
@@ -620,12 +627,14 @@ export default function OwnerDashboard({
                     </h2>
                     <span
                       className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
-                        isPro
+                        effectivePlan === "BUSINESS"
+                          ? "bg-indigo-100 text-indigo-800"
+                          : effectivePlan === "PRO"
                           ? "bg-amber-100 text-amber-800"
                           : "bg-slate-100 text-slate-600"
                       }`}
                     >
-                      {isPro ? "PRO" : "BASIC"}
+                      {effectivePlan}
                     </span>
                   </div>
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] text-slate-500">
@@ -650,7 +659,7 @@ export default function OwnerDashboard({
             >
               <ShoppingCart className="h-4 w-4 shrink-0" />
               <span>Kasir POS</span>
-              {!isPro && <Lock className="h-3 w-3 opacity-80" />}
+              {!isBiz && <Lock className="h-3 w-3 opacity-80" />}
             </Link>
 
             <Link
@@ -733,13 +742,15 @@ export default function OwnerDashboard({
           )}
         </div>
 
-        {/* Plan Status Banner — Compact on Normal PRO, Prominent when Expiring <=7d or BASIC */}
+        {/* Plan Status Banner — 3-Tier (BUSINESS / PRO / BASIC) */}
         <div
           className={`flex flex-col justify-between gap-2.5 rounded-2xl border p-3.5 sm:flex-row sm:items-center sm:p-4 ${
             isPro && remainingDays !== null && remainingDays <= 3
               ? "border-red-300 bg-gradient-to-r from-red-50 to-orange-50"
               : isPro && remainingDays !== null && remainingDays <= 7
               ? "border-orange-300 bg-gradient-to-r from-orange-50 to-amber-50"
+              : isBiz
+              ? "border-indigo-200/80 bg-gradient-to-r from-indigo-50/80 to-purple-50/50"
               : isPro
               ? "border-amber-200/80 bg-gradient-to-r from-amber-50/80 to-orange-50/40"
               : "border-slate-200 bg-white"
@@ -750,6 +761,8 @@ export default function OwnerDashboard({
               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl sm:h-10 sm:w-10 ${
                 isPro && remainingDays !== null && remainingDays <= 3
                   ? "bg-red-600 text-white"
+                  : isBiz
+                  ? "bg-indigo-600 text-white"
                   : isPro
                   ? "bg-amber-500 text-white"
                   : "bg-slate-100 text-slate-500"
@@ -758,7 +771,45 @@ export default function OwnerDashboard({
               <Crown className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
             <div className="min-w-0 flex-1">
-              {isPro ? (
+              {isBiz ? (
+                <>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`text-xs font-extrabold sm:text-sm ${
+                        remainingDays !== null && remainingDays <= 3
+                          ? "text-red-900"
+                          : "text-indigo-950"
+                      }`}
+                    >
+                      {remainingDays !== null && remainingDays <= 7
+                        ? "Segera Perpanjang BUSINESS!"
+                        : "TapTic BUSINESS Aktif"}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        remainingDays !== null && remainingDays <= 3
+                          ? "bg-red-600 text-white"
+                          : remainingDays !== null && remainingDays <= 7
+                          ? "bg-orange-500 text-white"
+                          : "bg-indigo-200/80 text-indigo-900"
+                      }`}
+                    >
+                      {remainingDays !== null ? `Sisa ${remainingDays} hari` : "Lifetime"}
+                    </span>
+                  </div>
+                  <p
+                    className={`mt-0.5 text-[11px] leading-snug sm:text-xs ${
+                      remainingDays !== null && remainingDays <= 3
+                        ? "text-red-700"
+                        : "text-indigo-900/75"
+                    }`}
+                  >
+                    {remainingDays !== null && remainingDays <= 7
+                      ? `Berakhir ${remainingDays} hari lagi. Perpanjang agar POS, QRIS Dinamis, Tutup Shift & Website tetap aktif.`
+                      : "Semua fitur lengkap aktif: Kasir POS, Self-Order QRIS Dinamis, Tutup Shift, Laba Bersih HPP & Website SEO."}
+                  </p>
+                </>
+              ) : isPro ? (
                 <>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
@@ -792,8 +843,8 @@ export default function OwnerDashboard({
                     }`}
                   >
                     {remainingDays !== null && remainingDays <= 7
-                      ? `Berakhir ${remainingDays} hari lagi. Perpanjang agar Website, POS & QRIS tetap aktif.`
-                      : "Semua fitur PRO aktif penuh (POS, Website, QRIS Dinamis & Unlimited Katalog)."}
+                      ? `Berakhir ${remainingDays} hari lagi. Perpanjang PRO atau naik ke BUSINESS untuk buka Kasir POS & QRIS Dinamis.`
+                      : "Website Builder, Subdomain SEO, Wi-Fi & Unlimited Katalog aktif. Upgrade ke BUSINESS untuk Kasir POS & Self-Order!"}
                   </p>
                 </>
               ) : (
@@ -807,26 +858,28 @@ export default function OwnerDashboard({
                     </span>
                   </div>
                   <p className="mt-0.5 text-[11px] leading-snug text-slate-500 sm:text-xs">
-                    Maks. 2 Sosmed &amp; 5 Katalog. Upgrade ke PRO untuk buka POS, Website &amp; QRIS Dinamis!
+                    Maks. 2 Sosmed &amp; 5 Katalog. Upgrade ke PRO (Website) atau BUSINESS (POS &amp; QRIS Dinamis)!
                   </p>
                 </>
               )}
             </div>
           </div>
 
-          {(!isPro || remainingDays !== null) && (
+          {(!isBiz || remainingDays !== null) && (
             <a
-              href={upgradeWaUrl}
+              href={isPro ? upgradeBizWaUrl : upgradeWaUrl}
               target="_blank"
               rel="noopener noreferrer"
               className={`inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold shadow-2xs transition sm:w-auto sm:py-2.5 ${
-                isPro
-                  ? "border border-amber-300 bg-white text-amber-900 hover:bg-amber-50"
+                isBiz
+                  ? "border border-indigo-300 bg-white text-indigo-900 hover:bg-indigo-50"
+                  : isPro
+                  ? "bg-indigo-600 text-white hover:bg-indigo-700"
                   : "bg-amber-500 text-white hover:bg-amber-600"
               }`}
             >
               <Crown className="h-3.5 w-3.5" />
-              {isPro ? "Perpanjang PRO" : "Upgrade ke PRO"}
+              {isBiz ? "Perpanjang BUSINESS" : isPro ? "Upgrade ke BUSINESS" : "Upgrade ke PRO"}
             </a>
           )}
         </div>
@@ -857,10 +910,10 @@ export default function OwnerDashboard({
                       {tab.badge}
                     </span>
                   ) : null}
-                  {tab.proOnly && !isPro && (
+                  {((tab.proOnly && !isPro) || (tab.bizOnly && !isBiz)) && (
                     <Lock
                       className={`absolute right-1.5 top-1.5 h-2.5 w-2.5 ${
-                        active ? "text-white/80" : "text-amber-500"
+                        active ? "text-white/80" : tab.bizOnly ? "text-indigo-500" : "text-amber-500"
                       }`}
                     />
                   )}
@@ -891,7 +944,9 @@ export default function OwnerDashboard({
                       {tab.badge}
                     </span>
                   ) : null}
-                  {tab.proOnly && !isPro && <Lock className="h-3 w-3 opacity-70" />}
+                  {((tab.proOnly && !isPro) || (tab.bizOnly && !isBiz)) && (
+                    <Lock className="h-3 w-3 opacity-70" />
+                  )}
                 </button>
               );
             })}
@@ -1615,12 +1670,29 @@ export default function OwnerDashboard({
                       />
                     </div>
 
-                    {/* Auto-Apply Voucher Discount in Online Checkout */}
-                    <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3.5 space-y-3">
-                      <div className="text-xs font-bold text-amber-950">
-                        Diskon Voucher Otomatis di Checkout Online (Opsional)
+                    {/* Auto-Apply Voucher Discount in Online Checkout (BUSINESS) */}
+                    <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-950">
+                          Diskon Voucher Otomatis di Checkout Online (Opsional)
+                          {!isBiz && (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-800">
+                              <Crown className="h-2.5 w-2.5" /> BUSINESS
+                            </span>
+                          )}
+                        </div>
+                        {!isBiz && (
+                          <a
+                            href={upgradeBizWaUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[11px] font-bold text-indigo-700 underline"
+                          >
+                            Upgrade ke BUSINESS
+                          </a>
+                        )}
                       </div>
-                      <p className="text-[11px] text-amber-800">
+                      <p className="text-[11px] text-indigo-900/80">
                         Jika Kode Voucher diisi di atas dan Tipe Diskon diaktifkan, pelanggan dapat
                         memasukkan kode voucher tersebut di keranjang belanja untuk langsung mendapat
                         potongan harga.
@@ -1631,13 +1703,14 @@ export default function OwnerDashboard({
                             Tipe Diskon
                           </label>
                           <select
-                            value={current.promoDiscountType}
+                            disabled={!isBiz}
+                            value={isBiz ? current.promoDiscountType : "NONE"}
                             onChange={(e) =>
                               updateCurrent({
                                 promoDiscountType: e.target.value as "NONE" | "PERCENT" | "NOMINAL",
                               })
                             }
-                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500"
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 disabled:bg-slate-100"
                           >
                             <option value="NONE">Tidak Aktif (Info Saja)</option>
                             <option value="PERCENT">Persen (%)</option>
@@ -1654,7 +1727,7 @@ export default function OwnerDashboard({
                             type="number"
                             min={0}
                             max={current.promoDiscountType === "PERCENT" ? 100 : 100000000}
-                            disabled={current.promoDiscountType === "NONE"}
+                            disabled={!isBiz || current.promoDiscountType === "NONE"}
                             value={current.promoDiscountValue}
                             onChange={(e) =>
                               updateCurrent({
@@ -1672,7 +1745,7 @@ export default function OwnerDashboard({
                           <input
                             type="number"
                             min={0}
-                            disabled={current.promoDiscountType === "NONE"}
+                            disabled={!isBiz || current.promoDiscountType === "NONE"}
                             value={current.promoMinOrder}
                             onChange={(e) =>
                               updateCurrent({
@@ -2261,34 +2334,35 @@ export default function OwnerDashboard({
                 />
               </div>
 
-              {/* Online Ordering & Table Number Settings (PRO) */}
-              <div className="space-y-3 rounded-2xl border border-blue-200/80 bg-blue-50/40 p-4">
+              {/* Online Ordering & Table Number Settings (BUSINESS) */}
+              <div className="space-y-3 rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-4">
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                      <ShoppingBag className="h-4 w-4 text-blue-600" />
-                      Aktifkan Pemesanan via Katalog & QRIS Dinamis
-                      {!isPro && (
-                        <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                          <Crown className="h-2.5 w-2.5" /> PRO
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-slate-900">
+                      <ShoppingBag className="h-4 w-4 text-indigo-600" />
+                      Aktifkan Pemesanan via Katalog &amp; QRIS Dinamis
+                      {!isBiz && (
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-800">
+                          <Crown className="h-2.5 w-2.5" /> BUSINESS
                         </span>
                       )}
                     </div>
                     <p className="text-[11px] text-slate-600">
                       Pelanggan bisa masukkan menu ke keranjang, bayar pakai QRIS Dinamis, pesanan
-                      masuk ke tab <strong>Pesanan</strong>, dan pelanggan bisa memantau statusnya.
+                      masuk ke tab <strong>Pesanan</strong> &amp; <strong>Kasir POS</strong>, dan
+                      pelanggan bisa memantau statusnya.
                     </p>
                   </div>
                   <input
                     type="checkbox"
-                    disabled={!isPro}
-                    checked={isPro && current.enableOrdering}
+                    disabled={!isBiz}
+                    checked={isBiz && current.enableOrdering}
                     onChange={(e) => updateCurrent({ enableOrdering: e.target.checked })}
-                    className="h-5 w-5 rounded border-slate-300 text-blue-600 disabled:opacity-40"
+                    className="h-5 w-5 rounded border-slate-300 text-indigo-600 disabled:opacity-40"
                   />
                 </div>
 
-                {isPro && current.enableOrdering && (
+                {isBiz && current.enableOrdering && (
                   <div className="space-y-3 border-t border-blue-200/60 pt-3">
                     <div className="flex items-center justify-between gap-3">
                       <div>
@@ -2448,7 +2522,7 @@ export default function OwnerDashboard({
                       </button>
                     </div>
 
-                    <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                       <input
                         type="text"
                         value={prod.name}
@@ -2480,8 +2554,25 @@ export default function OwnerDashboard({
                           next[idx] = { ...next[idx], price: Number(e.target.value) || 0 };
                           updateCurrent({ products: next });
                         }}
-                        placeholder="Harga (Rp)"
+                        placeholder="Harga Jual (Rp)"
+                        title="Harga Jual ke Pelanggan (Rp)"
                         className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        value={prod.costPrice ?? 0}
+                        onChange={(e) => {
+                          const next = [...current.products];
+                          next[idx] = {
+                            ...next[idx],
+                            costPrice: Math.max(0, Number(e.target.value) || 0),
+                          };
+                          updateCurrent({ products: next });
+                        }}
+                        placeholder="Modal / HPP (Opsional)"
+                        title="Harga Modal / HPP per porsi untuk hitung Laba Bersih di Laporan POS"
+                        className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm"
                       />
                     </div>
 
@@ -2750,6 +2841,7 @@ export default function OwnerDashboard({
                           name: "",
                           category: "Umum",
                           price: 0,
+                          costPrice: 0,
                           description: "",
                           imageUrl: "",
                           isAvailable: true,
@@ -2787,28 +2879,28 @@ export default function OwnerDashboard({
             </div>
           )}
 
-          {/* TAB 7: PESANAN MASUK (PRO) */}
+          {/* TAB 7: PESANAN MASUK (BUSINESS) */}
           {activeTab === "orders" && (
             <div>
-              {!isPro ? (
-                <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-6 text-center">
-                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500 text-white">
+              {!isBiz ? (
+                <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-6 text-center">
+                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-600 text-white">
                     <Lock className="h-6 w-6" />
                   </div>
-                  <h3 className="text-base font-extrabold text-amber-950">
-                    Pemesanan Katalog & QRIS Dinamis Khusus Paket PRO
+                  <h3 className="text-base font-extrabold text-indigo-950">
+                    Self-Ordering, QRIS Dinamis &amp; Kasir POS Khusus Paket BUSINESS
                   </h3>
-                  <p className="mx-auto mt-1.5 max-w-md text-xs text-amber-800">
+                  <p className="mx-auto mt-1.5 max-w-md text-xs text-indigo-900/80">
                     Terima pesanan langsung dari kartu meja, tampilkan QRIS Dinamis dengan nominal
-                    otomatis, konfirmasi pesanan, dan pantau status pesanan pelanggan secara live.
+                    otomatis, kelola Kasir POS, PIN Karyawan, Tutup Shift, dan Laporan Laba Bersih.
                   </p>
                   <a
-                    href={upgradeWaUrl}
+                    href={upgradeBizWaUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-bold text-white hover:bg-amber-600"
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-indigo-700"
                   >
-                    <Crown className="h-4 w-4" /> Upgrade ke TapTic PRO via WhatsApp
+                    <Crown className="h-4 w-4" /> Upgrade ke TapTic BUSINESS via WhatsApp
                   </a>
                 </div>
               ) : (

@@ -19,6 +19,7 @@ export async function GET(
       name: true,
       category: true,
       price: true,
+      costPrice: true,
       description: true,
       imageUrl: true,
       isAvailable: true,

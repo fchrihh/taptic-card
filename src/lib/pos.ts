@@ -74,6 +74,7 @@ export interface PosProduct {
   name: string;
   category: string;
   price: number;
+  costPrice?: number;
   description: string;
   imageUrl: string;
   isAvailable: boolean;
@@ -86,6 +87,7 @@ export interface PosOrderItem {
   id: string;
   productName: string;
   price: number;
+  costPrice?: number;
   quantity: number;
   subtotal: number;
 }

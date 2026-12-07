@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { isCardPro } from "@/lib/plans";
+import { isCardBusiness } from "@/lib/plans";
 import { calcTotals, type DiscountType } from "@/lib/pos";
 import { generateOrderCode } from "@/lib/utils";
 import { isEmailConfigured, isValidEmail, sendReceiptEmail } from "@/lib/email";
@@ -57,9 +57,9 @@ export async function POST(
       return NextResponse.json({ error: "Toko tidak ditemukan" }, { status: 404 });
     }
 
-    if (!isCardPro(card) || !card.enableOrdering) {
+    if (!isCardBusiness(card) || !card.enableOrdering) {
       return NextResponse.json(
-        { error: "Fitur pemesanan online tidak aktif untuk toko ini" },
+        { error: "Fitur pemesanan online hanya aktif untuk paket BUSINESS" },
         { status: 403 }
       );
     }
@@ -68,6 +68,7 @@ export async function POST(
     const orderItems: {
       productName: string;
       price: number;
+      costPrice: number;
       quantity: number;
       subtotal: number;
     }[] = [];
@@ -107,6 +108,7 @@ export async function POST(
       orderItems.push({
         productName: `${prod.name}${resolved.suffix}`.slice(0, 150),
         price: unitPrice,
+        costPrice: prod.costPrice || 0,
         quantity: reqItem.quantity,
         subtotal,
       });

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { isCardPro } from "@/lib/plans";
+import { isCardBusiness } from "@/lib/plans";
 import { setPosStaffCookie } from "@/lib/pos-auth";
 
 const loginSchema = z.object({
@@ -23,7 +23,7 @@ export async function POST(
   }
 
   const card = await prisma.card.findUnique({ where: { id: cardId } });
-  if (!card || !isCardPro(card)) {
+  if (!card || !isCardBusiness(card)) {
     return NextResponse.json({ error: "Kasir POS tidak tersedia" }, { status: 404 });
   }
 

@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import QrModal from "./QrModal";
 import { useConfirmDialog } from "./ConfirmModal";
-import { getPlanRemainingDays, isCardPro } from "@/lib/plans";
+import { getEffectivePlan, getPlanRemainingDays } from "@/lib/plans";
 import { getAppBaseUrl } from "@/lib/utils";
 
 export interface AdminCardItem {
@@ -76,7 +76,7 @@ export default function AdminPanel({
   } | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "UNACTIVATED" | "DISABLED">("ALL");
-  const [planFilter, setPlanFilter] = useState<"ALL" | "PRO" | "BASIC">("ALL");
+  const [planFilter, setPlanFilter] = useState<"ALL" | "BUSINESS" | "PRO" | "BASIC">("ALL");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [lastGenerated, setLastGenerated] = useState<AdminCardItem[]>([]);
   const [exporting, setExporting] = useState(false);
@@ -85,9 +85,10 @@ export default function AdminPanel({
     const q = searchQuery.trim().toLowerCase();
     return cards.filter((card) => {
       if (statusFilter !== "ALL" && card.status !== statusFilter) return false;
-      const pro = isCardPro(card);
-      if (planFilter === "PRO" && !pro) return false;
-      if (planFilter === "BASIC" && pro) return false;
+      const effectivePlan = getEffectivePlan(card);
+      if (planFilter === "BUSINESS" && effectivePlan !== "BUSINESS") return false;
+      if (planFilter === "PRO" && effectivePlan !== "PRO") return false;
+      if (planFilter === "BASIC" && effectivePlan !== "BASIC") return false;
 
       if (!q) return true;
       return (
@@ -261,7 +262,14 @@ export default function AdminPanel({
 
   async function executePlanChange(
     card: AdminCardItem,
-    planAction: "pro_30d" | "pro_1y" | "pro_lifetime" | "basic"
+    planAction:
+      | "pro_30d"
+      | "pro_1y"
+      | "pro_lifetime"
+      | "biz_30d"
+      | "biz_1y"
+      | "biz_lifetime"
+      | "basic"
   ) {
     setBusyId(card.id);
     try {
@@ -281,12 +289,19 @@ export default function AdminPanel({
 
   async function handlePlanChange(
     card: AdminCardItem,
-    planAction: "pro_30d" | "pro_1y" | "pro_lifetime" | "basic"
+    planAction:
+      | "pro_30d"
+      | "pro_1y"
+      | "pro_lifetime"
+      | "biz_30d"
+      | "biz_1y"
+      | "biz_lifetime"
+      | "basic"
   ) {
     if (planAction === "basic") {
       askConfirm({
         title: "Turunkan ke Paket BASIC?",
-        description: `Paket PRO untuk kartu "${card.slug}" akan dicabut dan fitur PRO (Website, Kasir POS, QRIS Dinamis, dll.) akan nonaktif.`,
+        description: `Paket berbayar untuk kartu "${card.slug}" akan dicabut dan fitur PRO/BUSINESS (Website, Kasir POS, QRIS Dinamis, dll.) akan nonaktif.`,
         confirmLabel: "Ya, Turunkan ke BASIC",
         variant: "warning",
         icon: "danger",
@@ -695,10 +710,13 @@ export default function AdminPanel({
               <div className="sm:col-span-3">
                 <select
                   value={planFilter}
-                  onChange={(e) => setPlanFilter(e.target.value as "ALL" | "PRO" | "BASIC")}
+                  onChange={(e) =>
+                    setPlanFilter(e.target.value as "ALL" | "BUSINESS" | "PRO" | "BASIC")
+                  }
                   className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500"
                 >
                   <option value="ALL">Semua Paket</option>
+                  <option value="BUSINESS">Paket BUSINESS</option>
                   <option value="PRO">Paket PRO</option>
                   <option value="BASIC">Paket BASIC</option>
                 </select>
@@ -710,7 +728,7 @@ export default function AdminPanel({
           <div className="divide-y divide-slate-100 md:hidden">
             {filteredCards.map((card) => {
               const fullUrl = `${origin}/c/${card.slug}`;
-              const pro = isCardPro(card);
+              const effectivePlan = getEffectivePlan(card);
               const days = getPlanRemainingDays(card.planExpiresAt);
               return (
                 <div
@@ -748,9 +766,13 @@ export default function AdminPanel({
                           Nonaktif
                         </span>
                       )}
-                      {pro ? (
+                      {effectivePlan === "BUSINESS" ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-800">
+                          <Crown className="h-3 w-3" /> BIZ {days !== null ? `• ${days}h` : "• Life"}
+                        </span>
+                      ) : effectivePlan === "PRO" ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                          <Crown className="h-3 w-3" /> PRO {days !== null ? `• ${days}h` : "• Lifetime"}
+                          <Crown className="h-3 w-3" /> PRO {days !== null ? `• ${days}h` : "• Life"}
                         </span>
                       ) : (
                         <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
@@ -809,32 +831,48 @@ export default function AdminPanel({
                         type="button"
                         disabled={busyId === card.id}
                         onClick={() => handlePlanChange(card, "pro_30d")}
-                        className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800"
+                        className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-800"
                       >
-                        +30h
+                        PRO +30h
                       </button>
                       <button
                         type="button"
                         disabled={busyId === card.id}
                         onClick={() => handlePlanChange(card, "pro_1y")}
-                        className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800"
+                        className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-800"
                       >
-                        +1th
+                        PRO +1th
                       </button>
                       <button
                         type="button"
                         disabled={busyId === card.id}
-                        onClick={() => handlePlanChange(card, "pro_lifetime")}
-                        className="rounded-lg border border-purple-200 bg-purple-50 px-2 py-1 text-[11px] font-semibold text-purple-800"
+                        onClick={() => handlePlanChange(card, "biz_30d")}
+                        className="rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[10px] font-semibold text-indigo-800"
                       >
-                        Lifetime
+                        BIZ +30h
                       </button>
-                      {pro && (
+                      <button
+                        type="button"
+                        disabled={busyId === card.id}
+                        onClick={() => handlePlanChange(card, "biz_1y")}
+                        className="rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[10px] font-semibold text-indigo-800"
+                      >
+                        BIZ +1th
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === card.id}
+                        onClick={() => handlePlanChange(card, "biz_lifetime")}
+                        className="rounded-lg border border-purple-200 bg-purple-50 px-2 py-1 text-[10px] font-semibold text-purple-800"
+                      >
+                        BIZ Life
+                      </button>
+                      {effectivePlan !== "BASIC" && (
                         <button
                           type="button"
                           disabled={busyId === card.id}
                           onClick={() => handlePlanChange(card, "basic")}
-                          className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600"
+                          className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-semibold text-slate-600"
                         >
                           Basic
                         </button>
@@ -1008,12 +1046,17 @@ export default function AdminPanel({
 
                       <td className="px-4 py-3.5">
                         {(() => {
-                          const pro = isCardPro(card);
+                          const effectivePlan = getEffectivePlan(card);
                           const days = getPlanRemainingDays(card.planExpiresAt);
                           return (
                             <div className="space-y-1.5">
                               <div>
-                                {pro ? (
+                                {effectivePlan === "BUSINESS" ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-800">
+                                    <Crown className="h-3 w-3" />
+                                    BUSINESS {days !== null ? `• ${days}h` : "• Lifetime"}
+                                  </span>
+                                ) : effectivePlan === "PRO" ? (
                                   <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">
                                     <Crown className="h-3 w-3" />
                                     PRO {days !== null ? `• ${days}h` : "• Lifetime"}
@@ -1031,7 +1074,7 @@ export default function AdminPanel({
                                   onClick={() => handlePlanChange(card, "pro_30d")}
                                   className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-40"
                                 >
-                                  +30h
+                                  PRO+30h
                                 </button>
                                 <button
                                   type="button"
@@ -1039,17 +1082,33 @@ export default function AdminPanel({
                                   onClick={() => handlePlanChange(card, "pro_1y")}
                                   className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-40"
                                 >
-                                  +1th
+                                  PRO+1th
                                 </button>
                                 <button
                                   type="button"
                                   disabled={busyId === card.id}
-                                  onClick={() => handlePlanChange(card, "pro_lifetime")}
+                                  onClick={() => handlePlanChange(card, "biz_30d")}
+                                  className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-40"
+                                >
+                                  BIZ+30h
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyId === card.id}
+                                  onClick={() => handlePlanChange(card, "biz_1y")}
+                                  className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-40"
+                                >
+                                  BIZ+1th
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyId === card.id}
+                                  onClick={() => handlePlanChange(card, "biz_lifetime")}
                                   className="rounded border border-purple-200 bg-purple-50 px-1.5 py-0.5 text-[10px] font-semibold text-purple-800 hover:bg-purple-100 disabled:opacity-40"
                                 >
-                                  Lifetime
+                                  BIZ Life
                                 </button>
-                                {pro && (
+                                {effectivePlan !== "BASIC" && (
                                   <button
                                     type="button"
                                     disabled={busyId === card.id}
