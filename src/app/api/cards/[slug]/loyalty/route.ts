@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isCardBusiness } from "@/lib/plans";
+import { isCardPro } from "@/lib/plans";
 import { normalizeLoyaltyPhone } from "@/lib/loyalty";
 
 export async function GET(
@@ -34,7 +34,7 @@ export async function GET(
     },
   });
 
-  if (!card || card.status !== "ACTIVE" || !isCardBusiness(card) || !card.enableLoyalty) {
+  if (!card || card.status !== "ACTIVE" || !isCardPro(card) || !card.enableLoyalty) {
     return NextResponse.json(
       { error: "Program Kartu Stamp tidak aktif untuk usaha ini." },
       { status: 404 }

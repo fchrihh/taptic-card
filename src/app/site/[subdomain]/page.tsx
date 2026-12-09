@@ -217,7 +217,7 @@ export default async function SubdomainWebsitePage({
       : "NONE") as "NONE" | "PERCENT" | "NOMINAL",
     promoDiscountValue: isBiz ? card.promoDiscountValue : 0,
     promoMinOrder: isBiz ? card.promoMinOrder : 0,
-    enableLoyalty: isBiz && card.enableLoyalty,
+    enableLoyalty: card.enableLoyalty,
     loyaltyTarget: card.loyaltyTarget,
     loyaltyReward: card.loyaltyReward,
     loyaltyMinOrder: card.loyaltyMinOrder,

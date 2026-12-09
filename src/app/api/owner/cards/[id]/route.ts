@@ -280,7 +280,6 @@ export async function PATCH(
           enableTableNumber: false,
           promoDiscountType: "NONE" as const,
           promoDiscountValue: 0,
-          enableLoyalty: false,
         }
       : {
           ...cardFields,

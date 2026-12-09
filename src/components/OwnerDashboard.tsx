@@ -34,12 +34,14 @@ import {
   ShoppingCart,
   Search,
   MapPin,
+  Award,
 } from "lucide-react";
 import jsQR from "jsqr";
 import QrModal from "./QrModal";
 import { useConfirmDialog } from "./ConfirmModal";
 import SocialIcon from "./SocialIcon";
 import OwnerOrdersTab from "./OwnerOrdersTab";
+import PosLoyaltyTab from "./pos/PosLoyaltyTab";
 import { isValidQrisPayload } from "@/lib/qris";
 import {
   buildUpgradeWhatsAppUrl,
@@ -168,7 +170,7 @@ const DAY_OPTIONS = [
   { key: "0", label: "Min" },
 ];
 
-type TabKey = "profile" | "review" | "promo" | "wifi" | "socials" | "catalog" | "orders";
+type TabKey = "profile" | "review" | "promo" | "wifi" | "socials" | "catalog" | "member" | "orders";
 
 export default function OwnerDashboard({
   initialCards,
@@ -531,6 +533,13 @@ export default function OwnerDashboard({
     { key: "wifi", label: "Wi-Fi", shortLabel: "Wi-Fi", icon: <Wifi className="h-4 w-4" /> },
     { key: "socials", label: "Sosmed & Kontak", shortLabel: "Sosmed", icon: <Share2 className="h-4 w-4" /> },
     { key: "catalog", label: "Katalog", shortLabel: "Katalog", icon: <ShoppingBag className="h-4 w-4" /> },
+    {
+      key: "member",
+      label: "Member",
+      shortLabel: "Member",
+      icon: <Award className="h-4 w-4" />,
+      proOnly: true,
+    },
     {
       key: "orders",
       label: "Pesanan",
@@ -1769,29 +1778,29 @@ export default function OwnerDashboard({
                     </div>
                   </div>
 
-                  {/* Loyalty Stamp Card (BUSINESS) */}
+                  {/* Loyalty Stamp Card (PRO & BUSINESS) */}
                   <div className="space-y-3 border-t border-slate-200 pt-5">
                     <div className="flex items-center justify-between gap-4">
                       <div>
                         <div className="flex flex-wrap items-center gap-1.5 text-base font-bold text-slate-900">
-                          <Sparkles className="h-4 w-4 text-indigo-600" />
+                          <Award className="h-4 w-4 text-amber-600" />
                           Kartu Stamp &amp; Member Digital
-                          {!isBiz && (
-                            <span className="inline-flex items-center gap-0.5 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-800">
-                              <Crown className="h-2.5 w-2.5" /> BUSINESS
+                          {!isPro && (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                              <Crown className="h-2.5 w-2.5" /> PRO
                             </span>
                           )}
                         </div>
                         <p className="text-xs text-slate-500">
-                          Pelanggan kumpulkan stamp otomatis tiap transaksi (by No. HP) dan bisa cek
-                          progres stamp di halaman kartu Anda.
+                          Kelola stamp pelanggan via tab <strong>Member</strong> di Dashboard (PRO)
+                          atau otomatis tiap transaksi POS/QRIS (BUSINESS).
                         </p>
                       </div>
                       <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
                         <input
                           type="checkbox"
-                          disabled={!isBiz}
-                          checked={isBiz && current.enableLoyalty}
+                          disabled={!isPro}
+                          checked={isPro && current.enableLoyalty}
                           onChange={(e) => updateCurrent({ enableLoyalty: e.target.checked })}
                           className="h-5 w-5 rounded border-slate-300 text-indigo-600 disabled:opacity-40"
                         />
@@ -1799,7 +1808,7 @@ export default function OwnerDashboard({
                       </label>
                     </div>
 
-                    {isBiz && current.enableLoyalty && (
+                    {isPro && current.enableLoyalty && (
                       <div className="grid gap-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5 sm:grid-cols-3">
                         <div>
                           <label className="mb-1 block text-[11px] font-semibold text-slate-700">
@@ -3107,6 +3116,36 @@ export default function OwnerDashboard({
             </div>
           )}
 
+          {/* TAB 6B: MEMBER STAMP LOYALTY (PRO & BUSINESS) */}
+          {activeTab === "member" && (
+            <div>
+              {!isPro ? (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-6 text-center">
+                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500 text-white">
+                    <Lock className="h-6 w-6" />
+                  </div>
+                  <h3 className="text-base font-extrabold text-amber-950">
+                    Kartu Stamp &amp; Member Digital Khusus Paket PRO ke Atas
+                  </h3>
+                  <p className="mx-auto mt-1.5 max-w-md text-xs text-amber-800">
+                    Beri stamp digital cukup pakai No. HP pelanggan, biarkan pelanggan cek progres
+                    stamp di halaman kartu Anda, dan tukar hadiah langsung dari HP!
+                  </p>
+                  <a
+                    href={upgradeWaUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-bold text-white hover:bg-amber-600"
+                  >
+                    <Crown className="h-4 w-4" /> Upgrade ke TapTic PRO via WhatsApp
+                  </a>
+                </div>
+              ) : (
+                <PosLoyaltyTab card={{ id: current.id }} active embedded />
+              )}
+            </div>
+          )}
+
           {/* TAB 7: PESANAN MASUK (BUSINESS) */}
           {activeTab === "orders" && (
             <div>
@@ -3184,8 +3223,8 @@ export default function OwnerDashboard({
         </div>
       )}
 
-      {/* Sticky Save Footer (hidden on Orders tab which auto-saves) */}
-      {activeTab !== "orders" && (
+      {/* Sticky Save Footer (hidden on Orders & Member tabs which auto-save) */}
+      {activeTab !== "orders" && activeTab !== "member" && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200/90 bg-white/95 px-3 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-4px_20px_-6px_rgba(15,23,42,0.08)] backdrop-blur-md">
           <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 sm:px-3">
             <p className="hidden text-xs text-slate-500 sm:block">

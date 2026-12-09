@@ -25,9 +25,11 @@ interface LoyaltyConfig {
 export default function PosLoyaltyTab({
   card,
   active,
+  embedded = false,
 }: {
-  card: PosCardInfo;
+  card: { id: string };
   active: boolean;
+  embedded?: boolean;
 }) {
   const { askConfirm, confirmModalElement } = useConfirmDialog();
   const [config, setConfig] = useState<LoyaltyConfig>({
@@ -158,8 +160,8 @@ export default function PosLoyaltyTab({
   }
 
   return (
-    <div className="flex-1 overflow-y-auto p-3 sm:p-4">
-      <div className="mx-auto max-w-5xl space-y-4">
+    <div className={embedded ? "space-y-4" : "flex-1 overflow-y-auto p-3 sm:p-4"}>
+      <div className={embedded ? "space-y-4" : "mx-auto max-w-5xl space-y-4"}>
         {/* Program Info Banner */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50 to-purple-50 p-4">
           <div className="flex items-center gap-3">

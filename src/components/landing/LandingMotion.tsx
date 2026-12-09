@@ -200,7 +200,7 @@ export function LandingPricing({ waOrderUrl }: { waOrderUrl: string }) {
                 "Semua fitur BASIC + Unlimited Sosmed & Katalog",
                 "Website Builder + Subdomain (usaha.taptic.my.id) + SEO",
                 "Link Cantik (/c/namausaha) & Mode 1-Tap Direct Review",
-                "Multi Wi-Fi (hingga 10 SSID), Jam Buka & QRIS Statis",
+                "Kartu Stamp Member Digital, Multi Wi-Fi & QRIS Statis",
                 "Analitik 5 Metrik + Cari Link Review Otomatis",
                 "Tema Premium, Custom Favicon & Hapus Watermark",
               ].map((f) => (
@@ -255,7 +255,7 @@ export function LandingPricing({ waOrderUrl }: { waOrderUrl: string }) {
                 "Self-Ordering QRIS Dinamis + Kode Unik + QR No. Meja",
                 "Varian/Topping, Voucher Diskon Otomatis & Auto-Stok",
                 "Kasir POS + Open Bill + Split Bill + PIN Karyawan",
-                "Layar Dapur (KDS), Layar TV Antrean & Stamp Loyalty",
+                "Layar Dapur (KDS), Layar TV Antrean & Auto-Stamp POS",
                 "Tutup Shift Kasir (Auto Email) & Laba Bersih (HPP)",
               ].map((f) => (
                 <li key={f} className="flex items-start gap-2">

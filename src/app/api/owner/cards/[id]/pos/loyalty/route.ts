@@ -1,8 +1,47 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requirePosAccess } from "@/lib/pos-auth";
+import { getSession } from "@/lib/auth";
+import { getPosStaffSession } from "@/lib/pos-auth";
+import { isCardBusiness, isCardPro } from "@/lib/plans";
 import { normalizeLoyaltyPhone } from "@/lib/loyalty";
+
+async function requireLoyaltyAccess(cardId: string): Promise<NextResponse | null> {
+  const card = await prisma.card.findUnique({
+    where: { id: cardId },
+    select: {
+      id: true,
+      ownerId: true,
+      plan: true,
+      planExpiresAt: true,
+      posPin: true,
+    },
+  });
+  if (!card) {
+    return NextResponse.json({ error: "Kartu tidak ditemukan" }, { status: 404 });
+  }
+
+  const session = await getSession();
+  const isOwner = Boolean(session && (card.ownerId === session.userId || session.role === "ADMIN"));
+  if (isOwner) {
+    if (!isCardPro(card)) {
+      return NextResponse.json(
+        { error: "Fitur Kartu Stamp & Member khusus paket TapTic PRO ke atas" },
+        { status: 403 }
+      );
+    }
+    return null;
+  }
+
+  if (card.posPin.trim()) {
+    const staff = await getPosStaffSession(card.id);
+    if (staff && isCardBusiness(card)) {
+      return null;
+    }
+  }
+
+  return NextResponse.json({ error: "Silakan login terlebih dahulu" }, { status: 401 });
+}
 
 const loyaltyActionSchema = z.object({
   action: z.enum(["add", "redeem"]),
@@ -16,8 +55,8 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const access = await requirePosAccess(id);
-  if (!access.ok) return access.response;
+  const denied = await requireLoyaltyAccess(id);
+  if (denied) return denied;
 
   const { searchParams } = new URL(request.url);
   const q = (searchParams.get("q") || "").trim();
@@ -65,8 +104,8 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const access = await requirePosAccess(id);
-  if (!access.ok) return access.response;
+  const denied = await requireLoyaltyAccess(id);
+  if (denied) return denied;
 
   const parsed = loyaltyActionSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
