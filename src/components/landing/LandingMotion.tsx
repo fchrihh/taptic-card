@@ -149,9 +149,9 @@ export function LandingPricing({ waOrderUrl }: { waOrderUrl: string }) {
               {[
                 "Halaman Kartu Pintar (/c/kode)",
                 "Tombol Google Review & Kontak WA/Maps",
+                "1 Jaringan Wi-Fi Instan (+ QR) & Banner Promo",
                 "Hingga 2 akun Sosial Media",
                 "Hingga 5 item Katalog Produk/Menu",
-                "Edit kapan saja langsung dari HP",
               ].map((f) => (
                 <li key={f} className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
@@ -200,7 +200,7 @@ export function LandingPricing({ waOrderUrl }: { waOrderUrl: string }) {
                 "Semua fitur BASIC + Unlimited Sosmed & Katalog",
                 "Website Builder + Subdomain (usaha.taptic.my.id) + SEO",
                 "Link Cantik (/c/namausaha) & Mode 1-Tap Direct Review",
-                "Multi Wi-Fi QR, Banner Promo, Jam Buka & QRIS Statis",
+                "Multi Wi-Fi (hingga 10 SSID), Jam Buka & QRIS Statis",
                 "Analitik 5 Metrik + Cari Link Review Otomatis",
                 "Tema Premium, Custom Favicon & Hapus Watermark",
               ].map((f) => (

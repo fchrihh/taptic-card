@@ -193,12 +193,19 @@ export async function PATCH(
     const isPro = isCardPro(existing);
     const isBiz = isCardBusiness(existing);
 
-    const normalizedWifiList =
-      wifiNetworks !== undefined ? serializeWifiNetworks(wifiNetworks) : undefined;
-    const primaryWifi =
-      wifiNetworks && wifiNetworks.find((w) => w.ssid.trim().length > 0);
-    const wifiFieldsPatch =
+    const allowedWifiInput =
       wifiNetworks !== undefined
+        ? isPro
+          ? wifiNetworks.slice(0, PLAN_LIMITS.PRO.maxWifi)
+          : wifiNetworks.slice(0, PLAN_LIMITS.BASIC.maxWifi)
+        : undefined;
+
+    const normalizedWifiList =
+      allowedWifiInput !== undefined ? serializeWifiNetworks(allowedWifiInput) : undefined;
+    const primaryWifi =
+      allowedWifiInput && allowedWifiInput.find((w) => w.ssid.trim().length > 0);
+    const wifiFieldsPatch =
+      allowedWifiInput !== undefined
         ? {
             wifiList: normalizedWifiList,
             wifiSsid: primaryWifi ? primaryWifi.ssid.trim() : "",
@@ -277,12 +284,12 @@ export async function PATCH(
         }
       : {
           ...cardFields,
+          ...wifiFieldsPatch,
           customSlug: existing.customSlug,
           subdomain: existing.subdomain,
           theme: "clean" as const,
           hideBranding: false,
           directReviewMode: false,
-          showPromo: false,
           promoDiscountType: "NONE" as const,
           promoDiscountValue: 0,
           showHours: false,
@@ -290,7 +297,6 @@ export async function PATCH(
           enableOrdering: false,
           enableTableNumber: false,
           enableLoyalty: false,
-          showWifi: false,
         };
 
     const allowedSocials = isPro

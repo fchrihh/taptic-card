@@ -514,6 +514,7 @@ export default function OwnerDashboard({
   const upgradeBizWaUrl = buildUpgradeWhatsAppUrl(current.slug, current.businessName, "BUSINESS");
   const maxSocials = isPro ? PLAN_LIMITS.PRO.maxSocials : PLAN_LIMITS.BASIC.maxSocials;
   const maxProducts = isPro ? PLAN_LIMITS.PRO.maxProducts : PLAN_LIMITS.BASIC.maxProducts;
+  const maxWifi = isPro ? PLAN_LIMITS.PRO.maxWifi : PLAN_LIMITS.BASIC.maxWifi;
 
   const tabs: {
     key: TabKey;
@@ -526,8 +527,8 @@ export default function OwnerDashboard({
   }[] = [
     { key: "profile", label: "Profil & SEO", shortLabel: "Profil", icon: <Store className="h-4 w-4" /> },
     { key: "review", label: "Review", shortLabel: "Review", icon: <Star className="h-4 w-4" /> },
-    { key: "promo", label: "Promo & QRIS", shortLabel: "Promo", icon: <Sparkles className="h-4 w-4" />, proOnly: true },
-    { key: "wifi", label: "Wi-Fi", shortLabel: "Wi-Fi", icon: <Wifi className="h-4 w-4" />, proOnly: true },
+    { key: "promo", label: "Promo & QRIS", shortLabel: "Promo", icon: <Sparkles className="h-4 w-4" /> },
+    { key: "wifi", label: "Wi-Fi", shortLabel: "Wi-Fi", icon: <Wifi className="h-4 w-4" /> },
     { key: "socials", label: "Sosmed & Kontak", shortLabel: "Sosmed", icon: <Share2 className="h-4 w-4" /> },
     { key: "catalog", label: "Katalog", shortLabel: "Katalog", icon: <ShoppingBag className="h-4 w-4" /> },
     {
@@ -1606,32 +1607,10 @@ export default function OwnerDashboard({
             </div>
           )}
 
-          {/* TAB NEW: PROMO & QRIS (PRO) */}
+          {/* TAB NEW: PROMO & QRIS (Banner Promo unlocked for BASIC; QRIS = PRO; Voucher Auto & Loyalty = BUSINESS) */}
           {activeTab === "promo" && (
             <div className="space-y-6">
-              {!isPro ? (
-                <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-6 text-center">
-                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500 text-white">
-                    <Lock className="h-6 w-6" />
-                  </div>
-                  <h3 className="text-base font-extrabold text-amber-950">
-                    Banner Promo Voucher & QRIS Toko Khusus Paket PRO
-                  </h3>
-                  <p className="mx-auto mt-1.5 max-w-md text-xs text-amber-800">
-                    Tingkatkan ulasan & transaksi dengan menampilkan voucher diskon kasir serta
-                    QRIS/rekening toko langsung di kartu pintar Anda.
-                  </p>
-                  <a
-                    href={upgradeWaUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-bold text-white hover:bg-amber-600"
-                  >
-                    <Crown className="h-4 w-4" /> Upgrade ke TapTic PRO via WhatsApp
-                  </a>
-                </div>
-              ) : (
-                <>
+              <>
                   {/* Promo Banner Section */}
                   <div className="space-y-4">
                     <div className="flex items-center justify-between gap-4">
@@ -1880,13 +1859,18 @@ export default function OwnerDashboard({
                     )}
                   </div>
 
-                  {/* QRIS & Bank Section */}
+                  {/* QRIS & Bank Section (PRO) */}
                   <div className="space-y-4 border-t border-slate-200 pt-5">
                     <div className="flex items-center justify-between gap-4">
                       <div>
-                        <h2 className="flex items-center gap-1.5 text-base font-bold text-slate-900">
+                        <h2 className="flex flex-wrap items-center gap-1.5 text-base font-bold text-slate-900">
                           <Wallet className="h-4 w-4 text-blue-600" />
-                          Pembayaran QRIS & Rekening Toko
+                          Pembayaran QRIS &amp; Rekening Toko
+                          {!isPro && (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                              <Crown className="h-2.5 w-2.5" /> PRO
+                            </span>
+                          )}
                         </h2>
                         <p className="text-xs text-slate-500">
                           Pelanggan dapat membuka QRIS atau menyalin nomor rekening dengan 1 klik.
@@ -1895,13 +1879,32 @@ export default function OwnerDashboard({
                       <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
                         <input
                           type="checkbox"
-                          checked={current.showPayment}
+                          disabled={!isPro}
+                          checked={isPro && current.showPayment}
                           onChange={(e) => updateCurrent({ showPayment: e.target.checked })}
-                          className="h-5 w-5 rounded border-slate-300 text-blue-600"
+                          className="h-5 w-5 rounded border-slate-300 text-blue-600 disabled:opacity-40"
                         />
                         Tampilkan
                       </label>
                     </div>
+
+                    {!isPro ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                        <span>
+                          Pembayaran QRIS &amp; Rekening Toko tersedia mulai paket{" "}
+                          <strong>TapTic PRO</strong>.
+                        </span>
+                        <a
+                          href={upgradeWaUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-bold text-amber-700 underline"
+                        >
+                          <Crown className="h-3.5 w-3.5" /> Upgrade ke PRO
+                        </a>
+                      </div>
+                    ) : (
+                      <>
 
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
                       <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
@@ -2042,46 +2045,26 @@ export default function OwnerDashboard({
                         />
                       </div>
                     </div>
+                      </>
+                    )}
                   </div>
                 </>
-              )}
             </div>
           )}
 
-          {/* TAB 3: WI-FI */}
+          {/* TAB 3: WI-FI (1 SSID untuk BASIC, Multi Wi-Fi hingga 10 SSID untuk PRO/BUSINESS) */}
           {activeTab === "wifi" && (
             <div className="space-y-5">
-              {!isPro ? (
-                <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-6 text-center">
-                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500 text-white">
-                    <Lock className="h-6 w-6" />
-                  </div>
-                  <h3 className="text-base font-extrabold text-amber-950">
-                    Fitur Wi-Fi Instan & QR Wi-Fi Khusus Paket PRO
-                  </h3>
-                  <p className="mx-auto mt-1.5 max-w-md text-xs text-amber-800">
-                    Memudahkan pengunjung kafe/toko Anda tersambung ke Wi-Fi cukup dengan 1 klik
-                    salin password atau scan QR Wi-Fi otomatis.
-                  </p>
-                  <a
-                    href={upgradeWaUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-bold text-white hover:bg-amber-600"
-                  >
-                    <Crown className="h-4 w-4" /> Upgrade ke TapTic PRO via WhatsApp
-                  </a>
-                </div>
-              ) : (
-                <>
+              <>
                   <div className="flex items-center justify-between gap-4">
                     <div>
                       <h2 className="text-base font-bold text-slate-900">
-                        Wi-Fi Toko / Kafe (Multi Wi-Fi)
+                        {isPro ? "Wi-Fi Toko / Kafe (Multi Wi-Fi)" : "Wi-Fi Toko / Kafe (1 SSID)"}
                       </h2>
                       <p className="text-xs text-slate-500">
-                        Tambahkan 1 atau beberapa jaringan Wi-Fi (misal: Lantai 1, Lantai 2,
-                        Outdoor). Pelanggan bisa salin password 1 klik atau scan QR Wi-Fi.
+                        {isPro
+                          ? "Tambahkan hingga 10 jaringan Wi-Fi (misal: Lantai 1, Lantai 2, Outdoor). Pelanggan bisa salin password 1 klik atau scan QR Wi-Fi."
+                          : "Paket BASIC mendukung 1 jaringan Wi-Fi lengkap dengan salin password 1 klik & QR Wi-Fi."}
                       </p>
                     </div>
                     <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
@@ -2220,7 +2203,7 @@ export default function OwnerDashboard({
                       ))
                     )}
 
-                    {current.wifiNetworks.length < 10 && (
+                    {current.wifiNetworks.length < maxWifi ? (
                       <button
                         type="button"
                         onClick={() =>
@@ -2240,12 +2223,26 @@ export default function OwnerDashboard({
                         className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-blue-300 bg-blue-50/50 px-4 py-2.5 text-xs font-bold text-blue-700 hover:bg-blue-50"
                       >
                         <Plus className="h-4 w-4" /> Tambah Jaringan Wi-Fi (
-                        {current.wifiNetworks.length}/10)
+                        {current.wifiNetworks.length}/{maxWifi})
                       </button>
-                    )}
+                    ) : !isPro ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                        <span>
+                          Paket BASIC dibatasi <strong>1 jaringan Wi-Fi (1 SSID)</strong>. Ingin
+                          Multi Wi-Fi (Lantai 1, Lantai 2, Outdoor)?
+                        </span>
+                        <a
+                          href={upgradeWaUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-bold text-amber-700 underline"
+                        >
+                          <Crown className="h-3.5 w-3.5" /> Upgrade ke PRO (hingga 10 SSID)
+                        </a>
+                      </div>
+                    ) : null}
                   </div>
                 </>
-              )}
             </div>
           )}
 

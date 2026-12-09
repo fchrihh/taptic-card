@@ -191,7 +191,7 @@ export default async function CardSlugPage({
     showGoogleReview: card.showGoogleReview,
     googleReviewUrl: card.googleReviewUrl,
     googleReviewText: card.googleReviewText,
-    showPromo: isPro && card.showPromo,
+    showPromo: card.showPromo,
     promoTitle: card.promoTitle,
     promoText: card.promoText,
     promoCode: card.promoCode,
@@ -222,13 +222,16 @@ export default async function CardSlugPage({
     serviceChargePercent: card.serviceChargePercent,
     tableCount: card.tableCount,
     initialTable,
-    showWifi: isPro && card.showWifi,
+    showWifi: card.showWifi,
     wifiSsid: card.wifiSsid,
     wifiPassword: card.wifiPassword,
     wifiSecurity: card.wifiSecurity,
-    wifiNetworks: isPro
-      ? parseWifiNetworks(card.wifiList, card.wifiSsid, card.wifiPassword, card.wifiSecurity)
-      : [],
+    wifiNetworks: parseWifiNetworks(
+      card.wifiList,
+      card.wifiSsid,
+      card.wifiPassword,
+      card.wifiSecurity
+    ).slice(0, isPro ? PLAN_LIMITS.PRO.maxWifi : PLAN_LIMITS.BASIC.maxWifi),
     showContact: card.showContact,
     whatsappNumber: card.whatsappNumber,
     whatsappMessage: card.whatsappMessage,

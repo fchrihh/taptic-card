@@ -4,7 +4,9 @@ export const PLAN_LIMITS = {
   BASIC: {
     maxSocials: 2,
     maxProducts: 5,
-    allowWifi: false,
+    maxWifi: 1,
+    allowWifi: true,
+    allowPromo: true,
     allowPremiumThemes: false,
     allowHideBranding: false,
     allowStats: false,
@@ -15,7 +17,9 @@ export const PLAN_LIMITS = {
   PRO: {
     maxSocials: 999,
     maxProducts: 999,
+    maxWifi: 10,
     allowWifi: true,
+    allowPromo: true,
     allowPremiumThemes: true,
     allowHideBranding: true,
     allowStats: true,
@@ -26,7 +30,9 @@ export const PLAN_LIMITS = {
   BUSINESS: {
     maxSocials: 999,
     maxProducts: 999,
+    maxWifi: 10,
     allowWifi: true,
+    allowPromo: true,
     allowPremiumThemes: true,
     allowHideBranding: true,
     allowStats: true,
