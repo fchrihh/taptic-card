@@ -219,10 +219,10 @@ export default async function HomePage() {
           <div className="absolute bottom-0 left-1/2 h-40 w-[80%] -translate-x-1/2 rounded-full bg-amber-300/10 blur-3xl" />
         </div>
 
-        <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:gap-8">
+        <div className="relative mx-auto grid w-full max-w-6xl items-center gap-8 px-4 sm:px-6 lg:grid-cols-12 lg:gap-8">
           {/* Left Copy & CTA */}
-          <div className="text-center lg:col-span-6 lg:text-left">
-            <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-blue-200/90 bg-blue-50/90 px-3.5 py-1.5 text-xs font-bold text-blue-700 shadow-2xs backdrop-blur">
+          <div className="min-w-0 text-center lg:col-span-6 lg:text-left">
+            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-blue-200/90 bg-blue-50/90 px-3.5 py-1.5 text-xs font-bold text-blue-700 shadow-2xs backdrop-blur sm:mb-5">
               <span className="relative flex h-2 w-2">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-500 opacity-75" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-blue-600" />
@@ -230,69 +230,71 @@ export default async function HomePage() {
               Satu Tap, Bisnis Lebih Pintar
             </div>
 
-            <h1 className="text-3xl font-black leading-[1.12] tracking-tight text-slate-900 sm:text-5xl lg:text-[3.25rem]">
+            <h1 className="text-[1.85rem] font-black leading-[1.15] tracking-tight text-slate-900 sm:text-5xl lg:text-[3.25rem]">
               Satu Kartu Pintar,{" "}
               <span className="animate-gradient-text bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 bg-clip-text text-transparent">
                 Semua Kebutuhan Bisnis Anda
               </span>
             </h1>
 
-            <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-slate-600 sm:text-lg lg:mx-0">
+            <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-slate-600 sm:mt-5 sm:text-lg lg:mx-0">
               Hubungkan pelanggan ke <strong>Google Review</strong>, <strong>Multi Wi-Fi</strong>,{" "}
               <strong>Self-Order QRIS Dinamis</strong>, <strong>Kasir POS + KDS</strong>,{" "}
               <strong>Stamp Member</strong>, hingga <strong>Website Subdomain SEO</strong> — cukup
               sekali tap NFC atau scan QR.
             </p>
 
-            <div className="mt-7 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
+            <div className="mt-6 flex flex-col items-stretch justify-center gap-2.5 sm:mt-7 sm:flex-row sm:flex-wrap sm:items-center lg:justify-start">
               <Link
                 href="/activate"
-                className="group inline-flex items-center gap-2 rounded-2xl bg-blue-600 px-6 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-blue-600/25 transition hover:-translate-y-0.5 hover:bg-blue-700 active:scale-95"
+                className="group inline-flex items-center justify-center gap-2 rounded-2xl bg-blue-600 px-5 py-3 text-sm font-extrabold text-white shadow-lg shadow-blue-600/25 transition hover:-translate-y-0.5 hover:bg-blue-700 active:scale-95 sm:px-6 sm:py-3.5"
               >
                 <KeyRound className="h-4 w-4" />
                 Aktivasi Kartu Anda
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
               </Link>
-              <Link
-                href="/demo"
-                className="inline-flex items-center gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/80 px-5 py-3.5 text-sm font-extrabold text-indigo-700 shadow-2xs transition hover:-translate-y-0.5 hover:bg-indigo-100"
-              >
-                <Sparkles className="h-4 w-4" />
-                Lihat Demo Live
-              </Link>
-              <a
-                href={waOrderUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white px-5 py-3.5 text-sm font-bold text-slate-800 shadow-2xs transition hover:-translate-y-0.5 hover:border-emerald-300 hover:bg-emerald-50/50"
-              >
-                <MessageCircle className="h-4 w-4 text-emerald-600" />
-                Pesan Kartu Fisik
-              </a>
+              <div className="grid grid-cols-2 gap-2.5 sm:contents">
+                <Link
+                  href="/demo"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-indigo-200 bg-indigo-50/80 px-3.5 py-3 text-xs font-extrabold text-indigo-700 shadow-2xs transition hover:-translate-y-0.5 hover:bg-indigo-100 sm:gap-2 sm:px-5 sm:py-3.5 sm:text-sm"
+                >
+                  <Sparkles className="h-4 w-4 shrink-0" />
+                  Demo Live
+                </Link>
+                <a
+                  href={waOrderUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-slate-300 bg-white px-3.5 py-3 text-xs font-bold text-slate-800 shadow-2xs transition hover:-translate-y-0.5 hover:border-emerald-300 hover:bg-emerald-50/50 sm:gap-2 sm:px-5 sm:py-3.5 sm:text-sm"
+                >
+                  <MessageCircle className="h-4 w-4 shrink-0 text-emerald-600" />
+                  Pesan Kartu
+                </a>
+              </div>
             </div>
 
-            <div className="mt-7 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs font-semibold text-slate-500 lg:justify-start">
-              <span className="inline-flex items-center gap-1.5">
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] font-semibold text-slate-500 sm:mt-7 sm:gap-x-5 sm:text-xs lg:justify-start">
+              <span className="inline-flex items-center gap-1">
                 <Check className="h-3.5 w-3.5 text-emerald-600" /> Tanpa Install Aplikasi
               </span>
-              <span className="inline-flex items-center gap-1.5">
+              <span className="inline-flex items-center gap-1">
                 <Check className="h-3.5 w-3.5 text-emerald-600" /> Gratis Trial BUSINESS 30 Hari
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Check className="h-3.5 w-3.5 text-emerald-600" /> Support Android &amp; iPhone
+              <span className="inline-flex items-center gap-1">
+                <Check className="h-3.5 w-3.5 text-emerald-600" /> Android &amp; iPhone
               </span>
             </div>
           </div>
 
           {/* Right Interactive 3D Physical Card Showcase (/39.png) */}
-          <div className="lg:col-span-6">
+          <div className="min-w-0 lg:col-span-6">
             <HeroCardShowcase />
           </div>
         </div>
       </section>
 
       {/* Infinite Smooth Use-Case Marquee Strip */}
-      <div className="relative overflow-hidden border-y border-slate-200/80 bg-slate-50/80 py-3.5">
+      <div className="relative w-full max-w-full overflow-hidden border-y border-slate-200/80 bg-slate-50/80 py-3.5">
         <div className="flex w-max animate-marquee items-center gap-4">
           {[...USE_CASES, ...USE_CASES].map((label, i) => (
             <span
@@ -350,7 +352,7 @@ export default async function HomePage() {
             <div className="pointer-events-none absolute -bottom-24 -left-20 h-72 w-72 rounded-full bg-indigo-600/25 blur-3xl" />
 
             <div className="relative grid items-center gap-8 lg:grid-cols-12">
-              <div className="lg:col-span-7">
+              <div className="min-w-0 lg:col-span-7">
                 <div className="inline-flex items-center gap-2 rounded-full bg-blue-500/15 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-blue-300 ring-1 ring-blue-400/30">
                   <ShieldCheck className="h-4 w-4" />3 Langkah Mudah Mulai
                 </div>
@@ -405,7 +407,7 @@ export default async function HomePage() {
               </div>
 
               {/* Right Mini Physical Card Preview */}
-              <div className="lg:col-span-5">
+              <div className="min-w-0 lg:col-span-5">
                 <div className="relative mx-auto max-w-sm">
                   <div className="animate-float-slow overflow-hidden rounded-2xl border border-white/20 shadow-2xl shadow-blue-950/60">
                     <img

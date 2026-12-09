@@ -57,11 +57,11 @@ export default function HeroCardShowcase() {
   const activeDemo = TAP_DEMOS[demoIdx];
 
   return (
-    <div className="relative mx-auto w-full max-w-[540px] py-4 sm:py-6">
+    <div className="relative mx-auto w-full max-w-[540px] overflow-hidden px-1 py-4 sm:overflow-visible sm:px-0 sm:py-6">
       {/* Concentric NFC Ripple Rings behind the card */}
-      <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-        <div className="animate-nfc-ripple h-64 w-64 rounded-full border-2 border-blue-400/35 sm:h-80 sm:w-80" />
-        <div className="animate-nfc-ripple-delayed absolute h-64 w-64 rounded-full border-2 border-indigo-400/30 sm:h-80 sm:w-80" />
+      <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
+        <div className="animate-nfc-ripple h-52 w-52 rounded-full border-2 border-blue-400/35 sm:h-80 sm:w-80" />
+        <div className="animate-nfc-ripple-delayed absolute h-52 w-52 rounded-full border-2 border-indigo-400/30 sm:h-80 sm:w-80" />
       </div>
 
       {/* Floating Badge Top-Left: Google Review */}
@@ -143,29 +143,29 @@ export default function HeroCardShowcase() {
       </div>
 
       {/* Interactive Tap Simulation Bar Below Card */}
-      <div className="relative z-20 mt-5 flex flex-col items-center gap-2.5">
+      <div className="relative z-20 mt-4 flex w-full flex-col items-center gap-2 sm:mt-5 sm:gap-2.5">
         <div
           key={demoIdx}
-          className={`flex w-full max-w-md items-center gap-3 rounded-2xl border px-4 py-2.5 shadow-sm transition-all duration-300 ${activeDemo.tone}`}
+          className={`flex w-full max-w-md items-center gap-2.5 rounded-2xl border px-3 py-2.5 shadow-sm transition-all duration-300 sm:gap-3 sm:px-4 ${activeDemo.tone}`}
         >
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white shadow-2xs">
             {activeDemo.icon}
           </div>
           <div className="min-w-0 flex-1 text-left">
-            <div className="text-xs font-extrabold">{activeDemo.title}</div>
+            <div className="truncate text-xs font-extrabold">{activeDemo.title}</div>
             <div className="truncate text-[11px] opacity-85">{activeDemo.desc}</div>
           </div>
           <button
             type="button"
             onClick={handleSimulateTap}
-            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-slate-800 active:scale-95"
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-slate-800 active:scale-95 sm:px-3"
           >
             <Sparkles className="h-3 w-3 text-amber-400" />
-            Coba Tap
+            Tap
           </button>
         </div>
-        <p className="text-[11px] font-medium text-slate-400">
-          Geser kursor di atas kartu atau klik <strong>Coba Tap</strong> untuk melihat aksinya
+        <p className="px-2 text-center text-[11px] font-medium text-slate-400">
+          Ketuk kartu atau tombol <strong>Tap</strong> untuk simulasi aksi NFC
         </p>
       </div>
     </div>

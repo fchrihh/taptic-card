@@ -176,7 +176,7 @@ export default function DemoShowcase({ waOrderUrl }: { waOrderUrl: string }) {
           <div className="flex items-center gap-2">
             <Link
               href="/"
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 sm:px-3"
             >
               <ArrowLeft className="h-3.5 w-3.5" /> Beranda
             </Link>
@@ -185,42 +185,42 @@ export default function DemoShowcase({ waOrderUrl }: { waOrderUrl: string }) {
             </span>
           </div>
 
-          <div className="inline-flex rounded-xl bg-slate-100 p-1">
+          <a
+            href={waOrderUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-extrabold text-white shadow-xs hover:bg-emerald-700 sm:order-3 sm:px-3.5 sm:py-2"
+          >
+            <MessageCircle className="h-3.5 w-3.5" />
+            Pesan Kartu
+          </a>
+
+          <div className="grid w-full grid-cols-2 rounded-xl bg-slate-100 p-1 sm:order-2 sm:inline-flex sm:w-auto">
             <button
               type="button"
               onClick={() => setMode("card")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
                 mode === "card"
                   ? "bg-white text-blue-700 shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              <Smartphone className="h-3.5 w-3.5" />
-              Kartu Pintar (/c/)
+              <Smartphone className="h-3.5 w-3.5 shrink-0" />
+              Kartu Pintar
             </button>
             <button
               type="button"
               onClick={() => setMode("website")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
                 mode === "website"
                   ? "bg-white text-indigo-700 shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              <Globe className="h-3.5 w-3.5" />
-              Website Subdomain
+              <Globe className="h-3.5 w-3.5 shrink-0" />
+              Website
             </button>
           </div>
-
-          <a
-            href={waOrderUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-emerald-700"
-          >
-            <MessageCircle className="h-3.5 w-3.5" />
-            Pesan Kartu Ini
-          </a>
         </div>
       </header>
 
