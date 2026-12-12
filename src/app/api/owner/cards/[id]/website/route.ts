@@ -1,12 +1,47 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requirePosAccess } from "@/lib/pos-auth";
+import { getSession } from "@/lib/auth";
+import { isCardPro } from "@/lib/plans";
+
+const RESERVED_SUBDOMAINS = new Set([
+  "www",
+  "app",
+  "api",
+  "admin",
+  "dashboard",
+  "login",
+  "activate",
+  "mail",
+  "smtp",
+  "struk",
+  "pos",
+  "kds",
+  "queue",
+  "builder",
+  "demo",
+  "c",
+  "site",
+  "order",
+]);
 
 const saveWebsiteSchema = z.object({
   enableWebsite: z.boolean(),
+  subdomain: z.string().max(40).optional(),
+  seoTitle: z.string().max(120).optional(),
+  seoDescription: z.string().max(300).optional(),
+  seoKeywords: z.string().max(300).optional(),
   config: z.object({
-    preset: z.enum(["clean", "warm", "dark", "vibrant", "editorial"]),
+    preset: z.enum([
+      "clean",
+      "warm",
+      "dark",
+      "vibrant",
+      "editorial",
+      "emerald",
+      "midnight",
+      "terracotta",
+    ]),
     primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
     bgColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
     font: z.enum(["sans", "serif", "rounded"]),
@@ -21,9 +56,33 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const session = await getSession();
+  if (!session) {
+    return NextResponse.json({ error: "Silakan login terlebih dahulu" }, { status: 401 });
+  }
+
   const { id } = await context.params;
-  const access = await requirePosAccess(id);
-  if (!access.ok) return access.response;
+  const existing = await prisma.card.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      ownerId: true,
+      plan: true,
+      planExpiresAt: true,
+      subdomain: true,
+    },
+  });
+
+  if (!existing || (existing.ownerId !== session.userId && session.role !== "ADMIN")) {
+    return NextResponse.json({ error: "Kartu tidak ditemukan" }, { status: 404 });
+  }
+
+  if (!isCardPro(existing)) {
+    return NextResponse.json(
+      { error: "Website Builder khusus paket TapTic PRO ke atas" },
+      { status: 403 }
+    );
+  }
 
   const body = await request.json().catch(() => null);
   const parsed = saveWebsiteSchema.safeParse(body);
@@ -32,6 +91,46 @@ export async function PATCH(
       { error: parsed.error.issues[0]?.message || "Konfigurasi website tidak valid" },
       { status: 400 }
     );
+  }
+
+  let normalizedSubdomain: string | null | undefined = undefined;
+  if (parsed.data.subdomain !== undefined) {
+    const rawSub = parsed.data.subdomain
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9-]/g, "")
+      .replace(/^-+|-+$/g, "");
+
+    if (rawSub.length === 0) {
+      normalizedSubdomain = null;
+    } else {
+      if (rawSub.length < 3) {
+        return NextResponse.json(
+          { error: "Subdomain minimal 3 karakter huruf/angka (contoh: kopisenja)" },
+          { status: 400 }
+        );
+      }
+      if (RESERVED_SUBDOMAINS.has(rawSub)) {
+        return NextResponse.json(
+          { error: `Subdomain "${rawSub}" tidak dapat digunakan oleh toko.` },
+          { status: 400 }
+        );
+      }
+      const conflict = await prisma.card.findFirst({
+        where: {
+          id: { not: id },
+          OR: [{ subdomain: rawSub }, { slug: rawSub }, { customSlug: rawSub }],
+        },
+        select: { id: true },
+      });
+      if (conflict) {
+        return NextResponse.json(
+          { error: `Subdomain "${rawSub}" sudah dipakai usaha lain.` },
+          { status: 409 }
+        );
+      }
+      normalizedSubdomain = rawSub;
+    }
   }
 
   const serialized = JSON.stringify(parsed.data.config);
@@ -47,16 +146,32 @@ export async function PATCH(
     data: {
       enableWebsite: parsed.data.enableWebsite,
       websiteConfig: serialized,
+      ...(normalizedSubdomain !== undefined ? { subdomain: normalizedSubdomain } : {}),
+      ...(parsed.data.seoTitle !== undefined ? { seoTitle: parsed.data.seoTitle.trim() } : {}),
+      ...(parsed.data.seoDescription !== undefined
+        ? { seoDescription: parsed.data.seoDescription.trim() }
+        : {}),
+      ...(parsed.data.seoKeywords !== undefined
+        ? { seoKeywords: parsed.data.seoKeywords.trim() }
+        : {}),
     },
     select: {
       id: true,
       enableWebsite: true,
+      subdomain: true,
+      seoTitle: true,
+      seoDescription: true,
+      seoKeywords: true,
       websiteConfig: true,
     },
   });
 
   return NextResponse.json({
     enableWebsite: updated.enableWebsite,
+    subdomain: updated.subdomain || "",
+    seoTitle: updated.seoTitle,
+    seoDescription: updated.seoDescription,
+    seoKeywords: updated.seoKeywords,
     config: parsed.data.config,
   });
 }

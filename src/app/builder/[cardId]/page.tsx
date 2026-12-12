@@ -3,9 +3,10 @@ import { redirect } from "next/navigation";
 import { Crown, Lock, ArrowLeft } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { buildUpgradeWhatsAppUrl, isCardPro } from "@/lib/plans";
+import { buildUpgradeWhatsAppUrl, isCardBusiness, isCardPro } from "@/lib/plans";
 import { isValidQrisPayload } from "@/lib/qris";
 import { parseVariants } from "@/lib/variants";
+import { parseWifiNetworks } from "@/lib/wifi";
 import { parseWebsiteConfig } from "@/lib/website";
 import WebsiteBuilder from "@/components/website/WebsiteBuilder";
 import type { PublicCardData } from "@/components/PublicCardView";
@@ -46,11 +47,11 @@ export default async function BuilderPage({
             <Lock className="h-7 w-7" />
           </div>
           <h1 className="mt-4 text-xl font-extrabold text-slate-900">
-            Website Builder Khusus Paket PRO
+            Website Builder Khusus Paket PRO ke Atas
           </h1>
           <p className="mt-2 text-sm text-slate-600">
-            Bangun website &amp; landing page usaha sendiri ala WordPress/Blogspot lengkap dengan
-            template siap pakai, galeri, artikel blog, FAQ, dan katalog pemesanan QRIS Dinamis.
+            Bangun website &amp; landing page usaha sendiri lengkap dengan 12 template spesifik,
+            custom subdomain SEO, galeri, artikel blog, FAQ, dan katalog pemesanan.
           </p>
           <a
             href={buildUpgradeWhatsAppUrl(card.slug, card.businessName)}
@@ -73,6 +74,8 @@ export default async function BuilderPage({
     );
   }
 
+  const isBiz = isCardBusiness(card);
+
   const publicData: PublicCardData = {
     slug: card.customSlug || card.slug,
     businessName: card.businessName,
@@ -92,24 +95,29 @@ export default async function BuilderPage({
     promoTitle: card.promoTitle,
     promoText: card.promoText,
     promoCode: card.promoCode,
-    promoDiscountType: (card.promoDiscountType === "PERCENT" || card.promoDiscountType === "NOMINAL"
+    promoDiscountType: (isBiz &&
+    (card.promoDiscountType === "PERCENT" || card.promoDiscountType === "NOMINAL")
       ? card.promoDiscountType
       : "NONE") as "NONE" | "PERCENT" | "NOMINAL",
-    promoDiscountValue: card.promoDiscountValue,
-    promoMinOrder: card.promoMinOrder,
+    promoDiscountValue: isBiz ? card.promoDiscountValue : 0,
+    promoMinOrder: isBiz ? card.promoMinOrder : 0,
+    enableLoyalty: card.enableLoyalty,
+    loyaltyTarget: card.loyaltyTarget,
+    loyaltyReward: card.loyaltyReward,
+    loyaltyMinOrder: card.loyaltyMinOrder,
     showHours: card.showHours,
     openTime: card.openTime,
     closeTime: card.closeTime,
     openDays: card.openDays,
     showPayment: card.showPayment,
     qrisImageUrl: card.qrisImageUrl,
-    hasDynamicQris: isValidQrisPayload(card.qrisPayload),
+    hasDynamicQris: isBiz && isValidQrisPayload(card.qrisPayload),
     bankName: card.bankName,
     bankAccountNumber: card.bankAccountNumber,
     bankAccountHolder: card.bankAccountHolder,
-    enableOrdering: card.enableOrdering,
-    enableTableNumber: card.enableOrdering && card.enableTableNumber,
-    enableUniqueCode: card.enableOrdering && card.enableUniqueCode,
+    enableOrdering: isBiz && card.enableOrdering,
+    enableTableNumber: isBiz && card.enableOrdering && card.enableTableNumber,
+    enableUniqueCode: isBiz && card.enableOrdering && card.enableUniqueCode,
     taxPercent: card.taxPercent,
     serviceChargePercent: card.serviceChargePercent,
     tableCount: card.tableCount,
@@ -118,6 +126,12 @@ export default async function BuilderPage({
     wifiSsid: card.wifiSsid,
     wifiPassword: card.wifiPassword,
     wifiSecurity: card.wifiSecurity,
+    wifiNetworks: parseWifiNetworks(
+      card.wifiList,
+      card.wifiSsid,
+      card.wifiPassword,
+      card.wifiSecurity
+    ),
     showContact: card.showContact,
     whatsappNumber: card.whatsappNumber,
     whatsappMessage: card.whatsappMessage,
@@ -152,7 +166,12 @@ export default async function BuilderPage({
     <WebsiteBuilder
       cardId={card.id}
       card={publicData}
-      subdomain={card.subdomain || ""}
+      initialSubdomain={card.subdomain || ""}
+      initialSeo={{
+        seoTitle: card.seoTitle,
+        seoDescription: card.seoDescription,
+        seoKeywords: card.seoKeywords,
+      }}
       initialEnableWebsite={card.enableWebsite}
       initialConfig={initialConfig}
       dashboardHref={session.role === "ADMIN" ? "/admin" : "/dashboard"}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -16,16 +16,23 @@ import {
   Palette,
   Layers,
   Monitor,
+  Tablet,
   Smartphone,
   ExternalLink,
   Upload,
   Sparkles,
   X,
+  Copy,
+  Check,
+  Globe,
+  LayoutTemplate,
+  Star,
 } from "lucide-react";
 import type { PublicCardData } from "@/components/PublicCardView";
 import {
   BLOCK_META,
   THEME_PRESETS,
+  WEBSITE_TEMPLATES,
   buildTemplateConfig,
   createNewBlock,
   type WebsiteBlock,
@@ -34,41 +41,93 @@ import {
   type WebsiteConfig,
   type WebsiteFont,
   type WebsitePreset,
+  type WebsiteTemplateId,
+  type WebsiteTemplateMeta,
 } from "@/lib/website";
 import WebsiteRenderer from "./WebsiteRenderer";
 import { useConfirmDialog } from "@/components/ConfirmModal";
 
+interface SeoSettings {
+  seoTitle: string;
+  seoDescription: string;
+  seoKeywords: string;
+}
+
 export default function WebsiteBuilder({
   cardId,
   card,
-  subdomain,
+  initialSubdomain,
+  initialSeo,
   initialEnableWebsite,
   initialConfig,
   dashboardHref,
 }: {
   cardId: string;
   card: PublicCardData;
-  subdomain: string;
+  initialSubdomain: string;
+  initialSeo: SeoSettings;
   initialEnableWebsite: boolean;
   initialConfig: WebsiteConfig;
   dashboardHref: string;
 }) {
   const { askConfirm, confirmModalElement } = useConfirmDialog();
   const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "taptic.my.id";
-  const liveWebsiteUrl = subdomain ? `https://${subdomain}.${rootDomain}` : `/site/${card.slug}`;
+
   const [enableWebsite, setEnableWebsite] = useState(initialEnableWebsite);
+  const [savedEnableWebsite, setSavedEnableWebsite] = useState(initialEnableWebsite);
+  const [subdomain, setSubdomain] = useState(initialSubdomain);
+  const [savedSubdomain, setSavedSubdomain] = useState(initialSubdomain);
+  const [seo, setSeo] = useState<SeoSettings>(initialSeo);
   const [config, setConfig] = useState<WebsiteConfig>(initialConfig);
-  const [leftTab, setLeftTab] = useState<"blocks" | "theme">("blocks");
+  const [isDirty, setIsDirty] = useState(false);
+
+  const [leftTab, setLeftTab] = useState<"blocks" | "theme" | "domain">("blocks");
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(
     initialConfig.blocks[0]?.id || null
   );
-  const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop");
+  const [previewDevice, setPreviewDevice] = useState<"desktop" | "tablet" | "mobile">("desktop");
   const [mobileMode, setMobileMode] = useState<"editor" | "preview">("editor");
   const [showAddBlock, setShowAddBlock] = useState(false);
+  const [showTemplateModal, setShowTemplateModal] = useState(false);
+  const [templateCategory, setTemplateCategory] = useState<
+    "ALL" | WebsiteTemplateMeta["category"]
+  >("ALL");
+  const [copiedUrl, setCopiedUrl] = useState(false);
+
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [toast, setToast] = useState("");
   const [error, setError] = useState("");
+
+  const previewScrollRef = useRef<HTMLDivElement | null>(null);
+
+  const liveWebsiteUrl = savedSubdomain
+    ? `https://${savedSubdomain}.${rootDomain}`
+    : `/site/${card.slug}`;
+
+  const previewDisplayDomain = subdomain.trim()
+    ? `${subdomain.trim()}.${rootDomain}`
+    : `taptic.my.id/site/${card.slug}`;
+
+  function markDirty() {
+    setIsDirty(true);
+  }
+
+  function updateConfig(updater: (prev: WebsiteConfig) => WebsiteConfig) {
+    setConfig((prev) => updater(prev));
+    markDirty();
+  }
+
+  // Warn before closing tab when there are unsaved changes
+  useEffect(() => {
+    if (!isDirty) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [isDirty]);
 
   async function uploadImage(file: File): Promise<string | null> {
     setUploading(true);
@@ -91,15 +150,34 @@ export default function WebsiteBuilder({
     }
   }
 
+  function scrollToPreviewBlock(blockId: string) {
+    const container = previewScrollRef.current;
+    if (!container) return;
+    const target = container.querySelector(`[data-block-id="${blockId}"]`);
+    if (target instanceof HTMLElement) {
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }
+
+  function selectBlock(blockId: string | null, scrollPreview = false) {
+    setSelectedBlockId(blockId);
+    if (blockId) {
+      setLeftTab("blocks");
+      if (scrollPreview) {
+        setTimeout(() => scrollToPreviewBlock(blockId), 60);
+      }
+    }
+  }
+
   function updateBlock(id: string, updater: (b: WebsiteBlock) => WebsiteBlock) {
-    setConfig((prev) => ({
+    updateConfig((prev) => ({
       ...prev,
       blocks: prev.blocks.map((b) => (b.id === id ? updater(b) : b)),
     }));
   }
 
   function moveBlock(index: number, delta: -1 | 1) {
-    setConfig((prev) => {
+    updateConfig((prev) => {
       const target = index + delta;
       if (target < 0 || target >= prev.blocks.length) return prev;
       const next = [...prev.blocks];
@@ -109,17 +187,30 @@ export default function WebsiteBuilder({
     });
   }
 
+  function duplicateBlock(block: WebsiteBlock, index: number) {
+    const copy: WebsiteBlock = {
+      ...JSON.parse(JSON.stringify(block)),
+      id: `${block.type}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    };
+    updateConfig((prev) => {
+      const next = [...prev.blocks];
+      next.splice(index + 1, 0, copy);
+      return { ...prev, blocks: next };
+    });
+    selectBlock(copy.id, true);
+  }
+
   function deleteBlock(id: string) {
     const target = config.blocks.find((b) => b.id === id);
     const label = target ? BLOCK_META[target.type]?.label || target.type : "blok ini";
     askConfirm({
       title: "Hapus Blok Website?",
-      description: `Blok "${label}" beserta seluruh teks & item di dalamnya akan dihapus dari halaman website Anda.`,
+      description: `Blok "${label}" beserta seluruh teks & foto di dalamnya akan dihapus dari halaman website Anda.`,
       confirmLabel: "Ya, Hapus Blok",
       variant: "danger",
       icon: "trash",
       onConfirm: () => {
-        setConfig((prev) => ({
+        updateConfig((prev) => ({
           ...prev,
           blocks: prev.blocks.filter((b) => b.id !== id),
         }));
@@ -130,99 +221,155 @@ export default function WebsiteBuilder({
 
   function addBlock(type: WebsiteBlockType) {
     const nb = createNewBlock(type);
-    setConfig((prev) => ({ ...prev, blocks: [...prev.blocks, nb] }));
-    setSelectedBlockId(nb.id);
+    updateConfig((prev) => ({ ...prev, blocks: [...prev.blocks, nb] }));
     setShowAddBlock(false);
+    selectBlock(nb.id, true);
   }
 
-  function applyTemplate(tpl: "cafe" | "shop" | "agency") {
-    const tplName =
-      tpl === "cafe" ? "Kafe & Restoran" : tpl === "shop" ? "Toko & Retail" : "Jasa & Agency";
+  function applyTemplate(tpl: WebsiteTemplateMeta) {
     askConfirm({
-      title: `Terapkan Template "${tplName}"?`,
+      title: `Pakai Template "${tpl.name}"?`,
       description:
-        "PERINGATAN: Susunan blok dan teks website saat ini akan diganti seluruhnya dengan template baru.",
-      confirmLabel: "Ya, Ganti Template",
+        "Susunan blok, warna tema, dan teks contoh website saat ini akan diganti dengan template baru. (Produk katalog, Wi-Fi, & sosmed Anda tetap aman!)",
+      confirmLabel: "Ya, Terapkan Template",
       variant: "warning",
       icon: "danger",
       onConfirm: () => {
-        const next = buildTemplateConfig(tpl, card.businessName, card.tagline);
+        const next = buildTemplateConfig(tpl.id as WebsiteTemplateId, card.businessName, card.tagline);
         setConfig(next);
         setSelectedBlockId(next.blocks[0]?.id || null);
+        setShowTemplateModal(false);
+        setLeftTab("blocks");
+        markDirty();
+        setToast(`Template "${tpl.name}" diterapkan! Jangan lupa klik Simpan.`);
+        setTimeout(() => setToast(""), 4000);
       },
     });
   }
 
-  async function handleSave() {
-    setSaving(true);
-    setError("");
-    setToast("");
-    try {
-      const res = await fetch(`/api/owner/cards/${cardId}/website`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enableWebsite, config }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Gagal menyimpan website");
-        return;
+  const handleSave = useCallback(
+    async (forcePublish?: boolean) => {
+      const nextEnable = forcePublish !== undefined ? forcePublish : enableWebsite;
+      setSaving(true);
+      setError("");
+      setToast("");
+      try {
+        const res = await fetch(`/api/owner/cards/${cardId}/website`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            enableWebsite: nextEnable,
+            subdomain,
+            seoTitle: seo.seoTitle,
+            seoDescription: seo.seoDescription,
+            seoKeywords: seo.seoKeywords,
+            config,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setError(data.error || "Gagal menyimpan website");
+          return;
+        }
+        setEnableWebsite(data.enableWebsite);
+        setSavedEnableWebsite(data.enableWebsite);
+        if (typeof data.subdomain === "string") {
+          setSubdomain(data.subdomain);
+          setSavedSubdomain(data.subdomain);
+        }
+        setIsDirty(false);
+        setToast(
+          data.enableWebsite
+            ? "Website berhasil disimpan & sudah tayang (LIVE)!"
+            : "Draft website berhasil disimpan (belum dipublikasikan)."
+        );
+        setTimeout(() => setToast(""), 4000);
+      } catch {
+        setError("Gagal terhubung ke server");
+      } finally {
+        setSaving(false);
       }
-      setToast("Website berhasil disimpan!");
-      setTimeout(() => setToast(""), 3500);
-    } catch {
-      setError("Gagal terhubung ke server");
-    } finally {
-      setSaving(false);
-    }
-  }
+    },
+    [cardId, config, enableWebsite, seo, subdomain]
+  );
+
+  // Ctrl+S / Cmd+S shortcut
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (!saving && !uploading) handleSave();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleSave, saving, uploading]);
+
+  const filteredTemplates = useMemo(() => {
+    if (templateCategory === "ALL") return WEBSITE_TEMPLATES;
+    return WEBSITE_TEMPLATES.filter((t) => t.category === templateCategory);
+  }, [templateCategory]);
 
   const selectedBlock = config.blocks.find((b) => b.id === selectedBlockId) || null;
 
   return (
     <div className="flex h-[100dvh] flex-col overflow-hidden bg-slate-100 text-slate-900">
       {/* Top Studio Bar */}
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2">
-        <div className="flex items-center gap-2">
+      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 sm:px-4">
+        <div className="flex min-w-0 items-center gap-2">
           <Link
             href={dashboardHref}
-            className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50"
+            className="shrink-0 rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50"
             title="Kembali ke Dashboard"
           >
             <ArrowLeft className="h-4 w-4" />
           </Link>
-          <div>
-            <div className="text-sm font-extrabold leading-tight">
-              Website Builder — {card.businessName || "Usaha Anda"}
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="truncate text-xs font-extrabold leading-tight sm:text-sm">
+                {card.businessName || "Website Builder"}
+              </span>
+              <span
+                className={`hidden shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold sm:inline-flex ${
+                  savedEnableWebsite
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    savedEnableWebsite ? "bg-emerald-500" : "bg-slate-400"
+                  }`}
+                />
+                {savedEnableWebsite ? "LIVE" : "DRAFT"}
+              </span>
+              {isDirty && (
+                <span className="hidden shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 md:inline-flex">
+                  • Belum disimpan
+                </span>
+              )}
             </div>
-            <div className="text-[10px] text-slate-500">
-              Susun landing page &amp; blog usaha Anda secara visual
+            <div className="hidden truncate font-mono text-[11px] text-slate-500 sm:block">
+              {previewDisplayDomain}
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Starter templates */}
-          <select
-            defaultValue=""
-            onChange={(e) => {
-              const v = e.target.value as "cafe" | "shop" | "agency" | "";
-              if (v) applyTemplate(v);
-              e.target.value = "";
-            }}
-            className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-700"
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {/* Open Visual Template Gallery */}
+          <button
+            type="button"
+            onClick={() => setShowTemplateModal(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-2 text-xs font-extrabold text-indigo-700 hover:bg-indigo-100 sm:px-3"
           >
-            <option value="" disabled>
-              ✨ Pilih Template Cepat...
-            </option>
-            <option value="cafe">☕ Template Kafe &amp; Resto</option>
-            <option value="shop">🛍️ Template Toko / UMKM</option>
-            <option value="agency">🚀 Template Jasa &amp; Agency</option>
-          </select>
+            <LayoutTemplate className="h-3.5 w-3.5 shrink-0" />
+            <span className="hidden sm:inline">Galeri Template</span>
+            <span className="sm:hidden">Template</span>
+          </button>
 
-          {/* Toggle Website Mode ON/OFF */}
+          {/* Publish Switch (Desktop) */}
           <label
-            className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold ${
+            className={`hidden cursor-pointer items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold md:inline-flex ${
               enableWebsite
                 ? "border-emerald-300 bg-emerald-50 text-emerald-800"
                 : "border-slate-200 bg-slate-50 text-slate-600"
@@ -231,118 +378,159 @@ export default function WebsiteBuilder({
             <input
               type="checkbox"
               checked={enableWebsite}
-              onChange={(e) => setEnableWebsite(e.target.checked)}
+              onChange={(e) => {
+                setEnableWebsite(e.target.checked);
+                markDirty();
+              }}
               className="h-4 w-4 rounded text-emerald-600"
             />
-            {enableWebsite ? "Mode Website: AKTIF" : "Mode Website: NONAKTIF"}
+            {enableWebsite ? "Publikasi: ON" : "Publikasi: OFF"}
           </label>
 
-          {/* Desktop/Mobile preview toggle */}
+          {/* Desktop / Tablet / Mobile preview toggle */}
           <div className="hidden rounded-xl bg-slate-100 p-0.5 lg:inline-flex">
-            <button
-              type="button"
-              onClick={() => setPreviewDevice("desktop")}
-              className={`rounded-lg p-1.5 ${
-                previewDevice === "desktop" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"
-              }`}
-              title="Preview Desktop"
-            >
-              <Monitor className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setPreviewDevice("mobile")}
-              className={`rounded-lg p-1.5 ${
-                previewDevice === "mobile" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"
-              }`}
-              title="Preview HP"
-            >
-              <Smartphone className="h-4 w-4" />
-            </button>
+            {(
+              [
+                { key: "desktop", icon: <Monitor className="h-4 w-4" />, title: "Preview Desktop" },
+                { key: "tablet", icon: <Tablet className="h-4 w-4" />, title: "Preview Tablet" },
+                { key: "mobile", icon: <Smartphone className="h-4 w-4" />, title: "Preview HP" },
+              ] as const
+            ).map((d) => (
+              <button
+                key={d.key}
+                type="button"
+                onClick={() => setPreviewDevice(d.key)}
+                className={`rounded-lg p-1.5 transition ${
+                  previewDevice === d.key
+                    ? "bg-white text-slate-900 shadow-xs"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+                title={d.title}
+              >
+                {d.icon}
+              </button>
+            ))}
           </div>
 
-          <a
-            href={liveWebsiteUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
-          >
-            Buka Website <ExternalLink className="h-3.5 w-3.5" />
-          </a>
+          {savedEnableWebsite ? (
+            <a
+              href={liveWebsiteUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Buka Website Live"
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 sm:px-3"
+            >
+              <span className="hidden sm:inline">Lihat Live</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          ) : (
+            <button
+              type="button"
+              disabled={saving || uploading}
+              onClick={() => handleSave(true)}
+              className="hidden items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-60 sm:inline-flex"
+            >
+              <Globe className="h-3.5 w-3.5" /> Publikasikan
+            </button>
+          )}
 
           <button
             type="button"
             disabled={saving || uploading}
-            onClick={handleSave}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-blue-700 disabled:opacity-60"
+            onClick={() => handleSave()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-blue-700 disabled:opacity-60 sm:px-4"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            Simpan
+            <span>Simpan</span>
           </button>
         </div>
       </header>
 
-      {/* Mobile Editor/Preview Switcher */}
-      <div className="flex border-b border-slate-200 bg-white lg:hidden">
+      {/* Mobile Editor / Preview Switcher */}
+      <div className="grid grid-cols-2 border-b border-slate-200 bg-white lg:hidden">
         <button
           type="button"
           onClick={() => setMobileMode("editor")}
-          className={`flex-1 py-2.5 text-xs font-bold ${
-            mobileMode === "editor" ? "border-b-2 border-blue-600 text-blue-600" : "text-slate-500"
+          className={`py-2.5 text-xs font-extrabold ${
+            mobileMode === "editor"
+              ? "border-b-2 border-blue-600 text-blue-600"
+              : "text-slate-500"
           }`}
         >
-          Editor Website
+          ✏️ Editor ({config.blocks.length} Blok)
         </button>
         <button
           type="button"
           onClick={() => setMobileMode("preview")}
-          className={`flex-1 py-2.5 text-xs font-bold ${
-            mobileMode === "preview" ? "border-b-2 border-blue-600 text-blue-600" : "text-slate-500"
+          className={`py-2.5 text-xs font-extrabold ${
+            mobileMode === "preview"
+              ? "border-b-2 border-blue-600 text-blue-600"
+              : "text-slate-500"
           }`}
         >
-          Preview Langsung
+          👁️ Preview Langsung
         </button>
       </div>
 
       {/* Main Split Workspace */}
       <div className="flex min-h-0 flex-1">
-        {/* LEFT: Visual Block & Theme Editor */}
+        {/* LEFT: Visual Block, Theme & Domain/SEO Editor */}
         <aside
           className={`${
             mobileMode === "editor" ? "flex" : "hidden"
-          } w-full flex-col border-r border-slate-200 bg-white lg:flex lg:w-[400px] lg:shrink-0`}
+          } w-full flex-col border-r border-slate-200 bg-white lg:flex lg:w-[420px] lg:shrink-0`}
         >
-          {/* Sub-tabs */}
-          <div className="grid grid-cols-2 border-b border-slate-200 p-1.5">
+          {/* 3 Studio Sub-tabs */}
+          <div className="grid grid-cols-3 gap-1 border-b border-slate-200 bg-slate-50 p-1.5">
             <button
               type="button"
               onClick={() => setLeftTab("blocks")}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold ${
-                leftTab === "blocks" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+              className={`inline-flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-extrabold transition ${
+                leftTab === "blocks"
+                  ? "bg-slate-900 text-white shadow-xs"
+                  : "text-slate-600 hover:bg-slate-200/60"
               }`}
             >
-              <Layers className="h-4 w-4" /> Blok Halaman ({config.blocks.length})
+              <Layers className="h-3.5 w-3.5" /> Blok ({config.blocks.length})
             </button>
             <button
               type="button"
               onClick={() => setLeftTab("theme")}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold ${
-                leftTab === "theme" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+              className={`inline-flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-extrabold transition ${
+                leftTab === "theme"
+                  ? "bg-slate-900 text-white shadow-xs"
+                  : "text-slate-600 hover:bg-slate-200/60"
               }`}
             >
-              <Palette className="h-4 w-4" /> Tema &amp; Gaya
+              <Palette className="h-3.5 w-3.5" /> Tema
+            </button>
+            <button
+              type="button"
+              onClick={() => setLeftTab("domain")}
+              className={`inline-flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-extrabold transition ${
+                leftTab === "domain"
+                  ? "bg-slate-900 text-white shadow-xs"
+                  : "text-slate-600 hover:bg-slate-200/60"
+              }`}
+            >
+              <Globe className="h-3.5 w-3.5" /> Domain &amp; SEO
             </button>
           </div>
 
-          {(toast || error) && (
-            <div className="px-3 pt-2">
+          {(toast || error || uploading) && (
+            <div className="space-y-1.5 px-3 pt-2.5">
+              {uploading && (
+                <div className="flex items-center gap-2 rounded-xl bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Mengompres &amp; mengunggah foto...
+                </div>
+              )}
               {toast && (
                 <div className="flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800">
-                  <CheckCircle2 className="h-4 w-4" /> {toast}
+                  <CheckCircle2 className="h-4 w-4 shrink-0" /> {toast}
                 </div>
               )}
               {error && (
-                <div className="rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                <div className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
                   {error}
                 </div>
               )}
@@ -350,12 +538,148 @@ export default function WebsiteBuilder({
           )}
 
           {/* Scrollable Editor Content */}
-          <div className="flex-1 overflow-y-auto p-3">
-            {leftTab === "theme" ? (
+          <div className="flex-1 overflow-y-auto p-3.5">
+            {/* TAB: DOMAIN & SEO */}
+            {leftTab === "domain" && (
+              <div className="space-y-5">
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-extrabold text-slate-900">
+                        Status Publikasi Website
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        Aktifkan agar website bisa diakses publik &amp; diindeks Google.
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={enableWebsite}
+                      onChange={(e) => {
+                        setEnableWebsite(e.target.checked);
+                        markDirty();
+                      }}
+                      className="h-5 w-5 rounded border-slate-300 text-emerald-600"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-extrabold text-slate-800">
+                    Custom Subdomain Website
+                  </label>
+                  <div className="flex items-center overflow-hidden rounded-xl border border-slate-300 bg-white focus-within:border-blue-500">
+                    <span className="bg-slate-50 px-2.5 py-2 text-xs text-slate-400">https://</span>
+                    <input
+                      type="text"
+                      value={subdomain}
+                      onChange={(e) => {
+                        setSubdomain(
+                          e.target.value
+                            .toLowerCase()
+                            .replace(/[^a-z0-9-]/g, "")
+                        );
+                        markDirty();
+                      }}
+                      placeholder="namausaha"
+                      className="min-w-0 flex-1 py-2 font-mono text-xs font-bold outline-none"
+                    />
+                    <span className="bg-slate-50 px-2.5 py-2 font-mono text-xs text-slate-500">
+                      .{rootDomain}
+                    </span>
+                  </div>
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <span className="truncate font-mono text-[11px] text-slate-500">
+                      {liveWebsiteUrl}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const full = savedSubdomain
+                          ? `https://${savedSubdomain}.${rootDomain}`
+                          : `${window.location.origin}/site/${card.slug}`;
+                        navigator.clipboard?.writeText(full);
+                        setCopiedUrl(true);
+                        setTimeout(() => setCopiedUrl(false), 2000);
+                      }}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+                    >
+                      {copiedUrl ? (
+                        <>
+                          <Check className="h-3 w-3 text-emerald-600" /> Disalin
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" /> Salin Link
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-3 border-t border-slate-200 pt-4">
+                  <div className="text-xs font-extrabold text-slate-900">
+                    Optimasi Mesin Pencari (Google SEO)
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                      Judul Halaman Google (Meta Title)
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={120}
+                      value={seo.seoTitle}
+                      onChange={(e) => {
+                        setSeo((p) => ({ ...p, seoTitle: e.target.value }));
+                        markDirty();
+                      }}
+                      placeholder={`${card.businessName || "Nama Usaha"} — ${card.tagline || "Website Resmi"}`}
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <div className="mb-1 flex justify-between text-[11px] font-bold text-slate-600">
+                      <span>Deskripsi Google (Meta Description)</span>
+                      <span className="text-slate-400">{seo.seoDescription.length}/160</span>
+                    </div>
+                    <textarea
+                      rows={3}
+                      maxLength={300}
+                      value={seo.seoDescription}
+                      onChange={(e) => {
+                        setSeo((p) => ({ ...p, seoDescription: e.target.value }));
+                        markDirty();
+                      }}
+                      placeholder="Jelaskan layanan, menu unggulan, dan kota lokasi usaha Anda agar mudah ditemukan di Google..."
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                      Kata Kunci (Pisahkan dengan koma)
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={300}
+                      value={seo.seoKeywords}
+                      onChange={(e) => {
+                        setSeo((p) => ({ ...p, seoKeywords: e.target.value }));
+                        markDirty();
+                      }}
+                      placeholder="Contoh: kafe surabaya, kopi susu enak, barbershop terdekat"
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB: THEME & STYLE */}
+            {leftTab === "theme" && (
               <div className="space-y-5">
                 <div>
-                  <label className="mb-2 block text-xs font-bold text-slate-700">
-                    Preset Tema Tampilan
+                  <label className="mb-2 block text-xs font-extrabold text-slate-800">
+                    8 Preset Tema Warna Profesional
                   </label>
                   <div className="grid grid-cols-2 gap-2">
                     {(Object.keys(THEME_PRESETS) as WebsitePreset[]).map((key) => {
@@ -366,21 +690,29 @@ export default function WebsiteBuilder({
                           key={key}
                           type="button"
                           onClick={() =>
-                            setConfig((prev) => ({
+                            updateConfig((prev) => ({
                               ...prev,
                               preset: key,
                               primaryColor: p.primaryColor,
                               bgColor: p.bgColor,
                             }))
                           }
-                          className={`flex items-center gap-2 rounded-xl border-2 p-2.5 text-left text-xs font-bold transition ${
-                            active ? "border-blue-600 bg-blue-50/40" : "border-slate-200 hover:bg-slate-50"
+                          className={`flex items-center gap-2.5 rounded-xl border-2 p-2.5 text-left text-xs font-bold transition ${
+                            active
+                              ? "border-blue-600 bg-blue-50/40"
+                              : "border-slate-200 hover:bg-slate-50"
                           }`}
                         >
-                          <span
-                            className="h-6 w-6 shrink-0 rounded-full border border-slate-300"
-                            style={{ backgroundColor: p.primaryColor }}
-                          />
+                          <span className="relative flex h-6 w-6 shrink-0 overflow-hidden rounded-full border border-slate-300 shadow-2xs">
+                            <span
+                              className="h-full w-1/2"
+                              style={{ backgroundColor: p.bgColor }}
+                            />
+                            <span
+                              className="h-full w-1/2"
+                              style={{ backgroundColor: p.primaryColor }}
+                            />
+                          </span>
                           <span className="truncate">{p.name}</span>
                         </button>
                       );
@@ -390,33 +722,46 @@ export default function WebsiteBuilder({
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="mb-1 block text-xs font-bold text-slate-700">Warna Utama</label>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">
+                      Warna Aksen Utama
+                    </label>
                     <div className="flex items-center gap-2 rounded-xl border border-slate-300 px-2.5 py-1.5">
                       <input
                         type="color"
                         value={config.primaryColor}
-                        onChange={(e) => setConfig((p) => ({ ...p, primaryColor: e.target.value }))}
-                        className="h-6 w-8 cursor-pointer"
+                        onChange={(e) =>
+                          updateConfig((p) => ({ ...p, primaryColor: e.target.value }))
+                        }
+                        className="h-6 w-8 cursor-pointer rounded border-0"
                       />
                       <span className="font-mono text-xs">{config.primaryColor}</span>
                     </div>
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-bold text-slate-700">Warna Latar</label>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">
+                      Warna Latar Halaman
+                    </label>
                     <div className="flex items-center gap-2 rounded-xl border border-slate-300 px-2.5 py-1.5">
                       <input
                         type="color"
                         value={config.bgColor}
-                        onChange={(e) => setConfig((p) => ({ ...p, bgColor: e.target.value }))}
-                        className="h-6 w-8 cursor-pointer"
+                        onChange={(e) =>
+                          updateConfig((p) => ({ ...p, bgColor: e.target.value }))
+                        }
+                        className="h-6 w-8 cursor-pointer rounded border-0"
                       />
                       <span className="font-mono text-xs">{config.bgColor}</span>
                     </div>
                   </div>
                 </div>
+                <p className="-mt-2 text-[11px] text-slate-500">
+                  Kontras warna teks otomatis menyesuaikan terang/gelap latar pilihan Anda.
+                </p>
 
                 <div>
-                  <label className="mb-1.5 block text-xs font-bold text-slate-700">Gaya Huruf (Font)</label>
+                  <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                    Tipografi / Gaya Huruf
+                  </label>
                   <div className="grid grid-cols-3 gap-2">
                     {(
                       [
@@ -428,7 +773,7 @@ export default function WebsiteBuilder({
                       <button
                         key={f.key}
                         type="button"
-                        onClick={() => setConfig((p) => ({ ...p, font: f.key }))}
+                        onClick={() => updateConfig((p) => ({ ...p, font: f.key }))}
                         className={`rounded-xl border-2 py-2 text-xs font-bold ${
                           config.font === f.key
                             ? "border-blue-600 bg-blue-50 text-blue-800"
@@ -442,7 +787,9 @@ export default function WebsiteBuilder({
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block text-xs font-bold text-slate-700">Bentuk Tombol</label>
+                  <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                    Bentuk Sudut Tombol
+                  </label>
                   <div className="grid grid-cols-3 gap-2">
                     {(
                       [
@@ -454,7 +801,7 @@ export default function WebsiteBuilder({
                       <button
                         key={b.key}
                         type="button"
-                        onClick={() => setConfig((p) => ({ ...p, buttonStyle: b.key }))}
+                        onClick={() => updateConfig((p) => ({ ...p, buttonStyle: b.key }))}
                         className={`rounded-xl border-2 py-2 text-xs font-bold ${
                           config.buttonStyle === b.key
                             ? "border-blue-600 bg-blue-50 text-blue-800"
@@ -469,27 +816,33 @@ export default function WebsiteBuilder({
 
                 <div className="space-y-2 border-t border-slate-100 pt-3">
                   <label className="block text-xs font-bold text-slate-700">
-                    Tombol Aksi di Header Atas (Opsional)
+                    Tombol Aksi di Navbar Atas (Opsional)
                   </label>
                   <input
                     type="text"
                     value={config.navCtaText}
-                    onChange={(e) => setConfig((p) => ({ ...p, navCtaText: e.target.value }))}
-                    placeholder="Misal: Pesan Sekarang"
+                    onChange={(e) =>
+                      updateConfig((p) => ({ ...p, navCtaText: e.target.value }))
+                    }
+                    placeholder="Misal: Pesan Sekarang / Booking"
                     className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
                   />
                   <input
                     type="text"
                     value={config.navCtaUrl}
-                    onChange={(e) => setConfig((p) => ({ ...p, navCtaUrl: e.target.value }))}
+                    onChange={(e) =>
+                      updateConfig((p) => ({ ...p, navCtaUrl: e.target.value }))
+                    }
                     placeholder="#catalog atau #contact atau https://..."
                     className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
                   />
                 </div>
               </div>
-            ) : (
+            )}
+
+            {/* TAB: BLOCKS */}
+            {leftTab === "blocks" && (
               <div className="space-y-3">
-                {/* Block List */}
                 <div className="space-y-1.5">
                   {config.blocks.map((block, idx) => {
                     const meta = BLOCK_META[block.type];
@@ -497,20 +850,20 @@ export default function WebsiteBuilder({
                     return (
                       <div
                         key={block.id}
-                        className={`rounded-xl border transition ${
+                        className={`rounded-2xl border transition ${
                           selected
-                            ? "border-blue-500 bg-blue-50/40"
+                            ? "border-blue-500 bg-blue-50/30 shadow-2xs"
                             : "border-slate-200 bg-white hover:bg-slate-50"
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1 px-2.5 py-2">
                           <button
                             type="button"
-                            onClick={() => setSelectedBlockId(selected ? null : block.id)}
+                            onClick={() => selectBlock(selected ? null : block.id, !selected)}
                             className="flex min-w-0 flex-1 items-center gap-2 text-left"
                           >
                             <span className="text-base">{meta.emoji}</span>
-                            <span className="truncate text-xs font-bold text-slate-800">
+                            <span className="truncate text-xs font-extrabold text-slate-800">
                               {meta.label}
                             </span>
                             {!block.visible && (
@@ -524,7 +877,8 @@ export default function WebsiteBuilder({
                               type="button"
                               onClick={() => moveBlock(idx, -1)}
                               disabled={idx === 0}
-                              className="rounded p-1 text-slate-400 hover:bg-slate-200/60 disabled:opacity-30"
+                              title="Geser ke atas"
+                              className="rounded p-1 text-slate-400 hover:bg-slate-200/60 disabled:opacity-25"
                             >
                               <ArrowUp className="h-3.5 w-3.5" />
                             </button>
@@ -532,15 +886,25 @@ export default function WebsiteBuilder({
                               type="button"
                               onClick={() => moveBlock(idx, 1)}
                               disabled={idx === config.blocks.length - 1}
-                              className="rounded p-1 text-slate-400 hover:bg-slate-200/60 disabled:opacity-30"
+                              title="Geser ke bawah"
+                              className="rounded p-1 text-slate-400 hover:bg-slate-200/60 disabled:opacity-25"
                             >
                               <ArrowDown className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => duplicateBlock(block, idx)}
+                              title="Duplikat blok"
+                              className="rounded p-1 text-slate-400 hover:bg-slate-200/60 hover:text-slate-700"
+                            >
+                              <Copy className="h-3.5 w-3.5" />
                             </button>
                             <button
                               type="button"
                               onClick={() =>
                                 updateBlock(block.id, (b) => ({ ...b, visible: !b.visible }))
                               }
+                              title={block.visible ? "Sembunyikan blok" : "Tampilkan blok"}
                               className="rounded p-1 text-slate-400 hover:bg-slate-200/60"
                             >
                               {block.visible ? (
@@ -552,6 +916,7 @@ export default function WebsiteBuilder({
                             <button
                               type="button"
                               onClick={() => deleteBlock(block.id)}
+                              title="Hapus blok"
                               className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -561,28 +926,40 @@ export default function WebsiteBuilder({
 
                         {/* Inline Block Editor */}
                         {selected && selectedBlock && (
-                          <div className="space-y-3 border-t border-blue-200/70 bg-white p-3 text-xs">
+                          <div className="space-y-3 rounded-b-2xl border-t border-blue-200/70 bg-white p-3 text-xs">
+                            {/* HERO EDITOR */}
                             {selectedBlock.type === "hero" && (
                               <>
-                                <div className="grid grid-cols-3 gap-1.5">
-                                  {(["center", "split", "overlay"] as const).map((l) => (
-                                    <button
-                                      key={l}
-                                      type="button"
-                                      onClick={() =>
-                                        updateBlock(selectedBlock.id, (b) =>
-                                          b.type === "hero" ? { ...b, layout: l } : b
-                                        )
-                                      }
-                                      className={`rounded-lg border py-1.5 text-[11px] font-bold capitalize ${
-                                        selectedBlock.layout === l
-                                          ? "border-blue-600 bg-blue-50 text-blue-700"
-                                          : "border-slate-200"
-                                      }`}
-                                    >
-                                      {l}
-                                    </button>
-                                  ))}
+                                <div>
+                                  <label className="mb-1 block text-[11px] font-bold text-slate-500">
+                                    Tata Letak Hero
+                                  </label>
+                                  <div className="grid grid-cols-3 gap-1.5">
+                                    {(
+                                      [
+                                        { k: "center", label: "Tengah" },
+                                        { k: "split", label: "2 Kolom" },
+                                        { k: "overlay", label: "Banner Gelap" },
+                                      ] as const
+                                    ).map((l) => (
+                                      <button
+                                        key={l.k}
+                                        type="button"
+                                        onClick={() =>
+                                          updateBlock(selectedBlock.id, (b) =>
+                                            b.type === "hero" ? { ...b, layout: l.k } : b
+                                          )
+                                        }
+                                        className={`rounded-lg border py-1.5 text-[11px] font-bold ${
+                                          selectedBlock.layout === l.k
+                                            ? "border-blue-600 bg-blue-50 text-blue-700"
+                                            : "border-slate-200 text-slate-600"
+                                        }`}
+                                      >
+                                        {l.label}
+                                      </button>
+                                    ))}
+                                  </div>
                                 </div>
                                 <input
                                   type="text"
@@ -592,7 +969,7 @@ export default function WebsiteBuilder({
                                       b.type === "hero" ? { ...b, badge: e.target.value } : b
                                     )
                                   }
-                                  placeholder="Label kecil (badge)"
+                                  placeholder="Label atas (contoh: ☕ Freshly Made)"
                                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
                                 />
                                 <input
@@ -607,19 +984,27 @@ export default function WebsiteBuilder({
                                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-bold"
                                 />
                                 <textarea
-                                  rows={2}
+                                  rows={3}
                                   value={selectedBlock.subtitle}
                                   onChange={(e) =>
                                     updateBlock(selectedBlock.id, (b) =>
                                       b.type === "hero" ? { ...b, subtitle: e.target.value } : b
                                     )
                                   }
-                                  placeholder="Subjudul"
+                                  placeholder="Subjudul penjelas usaha Anda..."
                                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
                                 />
-                                <div className="flex items-center gap-2">
-                                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 font-semibold hover:bg-slate-50">
-                                    <Upload className="h-3.5 w-3.5" /> Foto Banner
+                                <div className="flex items-center gap-2.5">
+                                  {selectedBlock.imageUrl && (
+                                    <img
+                                      src={selectedBlock.imageUrl}
+                                      alt="Hero"
+                                      className="h-12 w-16 rounded-lg border border-slate-200 object-cover"
+                                    />
+                                  )}
+                                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 font-semibold hover:bg-slate-100">
+                                    <Upload className="h-3.5 w-3.5" />{" "}
+                                    {selectedBlock.imageUrl ? "Ganti Foto" : "Upload Foto Hero"}
                                     <input
                                       type="file"
                                       accept="image/*"
@@ -646,20 +1031,22 @@ export default function WebsiteBuilder({
                                       }
                                       className="text-red-600 hover:underline"
                                     >
-                                      Hapus Foto
+                                      Hapus
                                     </button>
                                   )}
                                 </div>
-                                <div className="grid grid-cols-2 gap-1.5">
+                                <div className="grid grid-cols-2 gap-1.5 pt-1">
                                   <input
                                     type="text"
                                     value={selectedBlock.primaryBtnText}
                                     onChange={(e) =>
                                       updateBlock(selectedBlock.id, (b) =>
-                                        b.type === "hero" ? { ...b, primaryBtnText: e.target.value } : b
+                                        b.type === "hero"
+                                          ? { ...b, primaryBtnText: e.target.value }
+                                          : b
                                       )
                                     }
-                                    placeholder="Tombol 1"
+                                    placeholder="Teks Tombol 1"
                                     className="rounded-lg border border-slate-300 px-2 py-1.5"
                                   />
                                   <input
@@ -667,7 +1054,9 @@ export default function WebsiteBuilder({
                                     value={selectedBlock.primaryBtnUrl}
                                     onChange={(e) =>
                                       updateBlock(selectedBlock.id, (b) =>
-                                        b.type === "hero" ? { ...b, primaryBtnUrl: e.target.value } : b
+                                        b.type === "hero"
+                                          ? { ...b, primaryBtnUrl: e.target.value }
+                                          : b
                                       )
                                     }
                                     placeholder="#catalog"
@@ -678,10 +1067,12 @@ export default function WebsiteBuilder({
                                     value={selectedBlock.secondaryBtnText}
                                     onChange={(e) =>
                                       updateBlock(selectedBlock.id, (b) =>
-                                        b.type === "hero" ? { ...b, secondaryBtnText: e.target.value } : b
+                                        b.type === "hero"
+                                          ? { ...b, secondaryBtnText: e.target.value }
+                                          : b
                                       )
                                     }
-                                    placeholder="Tombol 2"
+                                    placeholder="Teks Tombol 2"
                                     className="rounded-lg border border-slate-300 px-2 py-1.5"
                                   />
                                   <input
@@ -689,7 +1080,9 @@ export default function WebsiteBuilder({
                                     value={selectedBlock.secondaryBtnUrl}
                                     onChange={(e) =>
                                       updateBlock(selectedBlock.id, (b) =>
-                                        b.type === "hero" ? { ...b, secondaryBtnUrl: e.target.value } : b
+                                        b.type === "hero"
+                                          ? { ...b, secondaryBtnUrl: e.target.value }
+                                          : b
                                       )
                                     }
                                     placeholder="#contact"
@@ -699,6 +1092,7 @@ export default function WebsiteBuilder({
                               </>
                             )}
 
+                            {/* ABOUT EDITOR */}
                             {selectedBlock.type === "about" && (
                               <>
                                 <input
@@ -709,7 +1103,7 @@ export default function WebsiteBuilder({
                                       b.type === "about" ? { ...b, title: e.target.value } : b
                                     )
                                   }
-                                  placeholder="Judul"
+                                  placeholder="Judul Tentang Kami"
                                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-bold"
                                 />
                                 <textarea
@@ -720,46 +1114,73 @@ export default function WebsiteBuilder({
                                       b.type === "about" ? { ...b, body: e.target.value } : b
                                     )
                                   }
-                                  placeholder="Cerita usaha Anda..."
+                                  placeholder="Ceritakan profil & keunggulan usaha Anda..."
                                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
                                 />
-                                <div className="flex items-center justify-between gap-2">
-                                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 font-semibold">
-                                    <Upload className="h-3.5 w-3.5" /> Upload Foto
-                                    <input
-                                      type="file"
-                                      accept="image/*"
-                                      className="hidden"
-                                      onChange={async (e) => {
-                                        const f = e.target.files?.[0];
-                                        if (!f) return;
-                                        const url = await uploadImage(f);
-                                        if (url) {
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2">
+                                    {selectedBlock.imageUrl && (
+                                      <img
+                                        src={selectedBlock.imageUrl}
+                                        alt="About"
+                                        className="h-10 w-12 rounded-lg border object-cover"
+                                      />
+                                    )}
+                                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 font-semibold hover:bg-slate-100">
+                                      <Upload className="h-3.5 w-3.5" />{" "}
+                                      {selectedBlock.imageUrl ? "Ganti" : "Upload Foto"}
+                                      <input
+                                        type="file"
+                                        accept="image/*"
+                                        className="hidden"
+                                        onChange={async (e) => {
+                                          const f = e.target.files?.[0];
+                                          if (!f) return;
+                                          const url = await uploadImage(f);
+                                          if (url) {
+                                            updateBlock(selectedBlock.id, (b) =>
+                                              b.type === "about" ? { ...b, imageUrl: url } : b
+                                            );
+                                          }
+                                        }}
+                                      />
+                                    </label>
+                                    {selectedBlock.imageUrl && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
                                           updateBlock(selectedBlock.id, (b) =>
-                                            b.type === "about" ? { ...b, imageUrl: url } : b
-                                          );
+                                            b.type === "about" ? { ...b, imageUrl: "" } : b
+                                          )
                                         }
-                                      }}
-                                    />
-                                  </label>
+                                        className="text-red-600 hover:underline"
+                                      >
+                                        Hapus
+                                      </button>
+                                    )}
+                                  </div>
                                   <select
                                     value={selectedBlock.imageSide}
                                     onChange={(e) =>
                                       updateBlock(selectedBlock.id, (b) =>
                                         b.type === "about"
-                                          ? { ...b, imageSide: e.target.value as "left" | "right" }
+                                          ? {
+                                              ...b,
+                                              imageSide: e.target.value as "left" | "right",
+                                            }
                                           : b
                                       )
                                     }
-                                    className="rounded-lg border border-slate-300 px-2 py-1"
+                                    className="rounded-lg border border-slate-300 px-2 py-1.5"
                                   >
-                                    <option value="right">Foto Kanan</option>
-                                    <option value="left">Foto Kiri</option>
+                                    <option value="right">Foto di Kanan</option>
+                                    <option value="left">Foto di Kiri</option>
                                   </select>
                                 </div>
                               </>
                             )}
 
+                            {/* FEATURES EDITOR */}
                             {selectedBlock.type === "features" && (
                               <>
                                 <input
@@ -770,6 +1191,7 @@ export default function WebsiteBuilder({
                                       b.type === "features" ? { ...b, title: e.target.value } : b
                                     )
                                   }
+                                  placeholder="Judul Bagian"
                                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-bold"
                                 />
                                 <input
@@ -780,11 +1202,12 @@ export default function WebsiteBuilder({
                                       b.type === "features" ? { ...b, subtitle: e.target.value } : b
                                     )
                                   }
+                                  placeholder="Subjudul"
                                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
                                 />
                                 {selectedBlock.items.map((it, i) => (
-                                  <div key={i} className="space-y-1 rounded-lg bg-slate-50 p-2">
-                                    <div className="flex gap-1">
+                                  <div key={i} className="space-y-1.5 rounded-xl bg-slate-50 p-2.5">
+                                    <div className="flex gap-1.5">
                                       <input
                                         type="text"
                                         value={it.icon}
@@ -796,7 +1219,8 @@ export default function WebsiteBuilder({
                                             return { ...b, items };
                                           })
                                         }
-                                        className="w-10 rounded border border-slate-300 px-1.5 py-1 text-center"
+                                        title="Ikon Emoji"
+                                        className="w-11 rounded-lg border border-slate-300 bg-white px-1.5 py-1 text-center text-sm"
                                       />
                                       <input
                                         type="text"
@@ -809,7 +1233,8 @@ export default function WebsiteBuilder({
                                             return { ...b, items };
                                           })
                                         }
-                                        className="flex-1 rounded border border-slate-300 px-2 py-1 font-semibold"
+                                        placeholder="Judul keunggulan"
+                                        className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1 font-semibold"
                                       />
                                       <button
                                         type="button"
@@ -820,13 +1245,13 @@ export default function WebsiteBuilder({
                                               : b
                                           )
                                         }
-                                        className="text-red-500"
+                                        className="rounded p-1 text-red-500 hover:bg-red-50"
                                       >
                                         <X className="h-4 w-4" />
                                       </button>
                                     </div>
-                                    <input
-                                      type="text"
+                                    <textarea
+                                      rows={2}
                                       value={it.desc}
                                       onChange={(e) =>
                                         updateBlock(selectedBlock.id, (b) => {
@@ -836,7 +1261,8 @@ export default function WebsiteBuilder({
                                           return { ...b, items };
                                         })
                                       }
-                                      className="w-full rounded border border-slate-300 px-2 py-1"
+                                      placeholder="Penjelasan singkat..."
+                                      className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1"
                                     />
                                   </div>
                                 ))}
@@ -849,19 +1275,24 @@ export default function WebsiteBuilder({
                                             ...b,
                                             items: [
                                               ...b.items,
-                                              { icon: "✨", title: "Keunggulan Baru", desc: "Deskripsi singkat" },
+                                              {
+                                                icon: "✨",
+                                                title: "Keunggulan Baru",
+                                                desc: "Deskripsi singkat keunggulan Anda.",
+                                              },
                                             ],
                                           }
                                         : b
                                     )
                                   }
-                                  className="inline-flex items-center gap-1 font-bold text-blue-600"
+                                  className="inline-flex items-center gap-1 font-bold text-blue-600 hover:underline"
                                 >
-                                  <Plus className="h-3.5 w-3.5" /> Tambah Poin
+                                  <Plus className="h-3.5 w-3.5" /> Tambah Poin Keunggulan
                                 </button>
                               </>
                             )}
 
+                            {/* CATALOG EDITOR */}
                             {selectedBlock.type === "catalog" && (
                               <>
                                 <input
@@ -883,16 +1314,24 @@ export default function WebsiteBuilder({
                                       b.type === "catalog" ? { ...b, subtitle: e.target.value } : b
                                     )
                                   }
-                                  placeholder="Subjudul"
+                                  placeholder="Subjudul Katalog"
                                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
                                 />
-                                <p className="text-[11px] text-slate-500">
-                                  Daftar menu &amp; fitur keranjang QRIS otomatis diambil dari tab{" "}
-                                  <strong>Katalog</strong> di Dashboard.
-                                </p>
+                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-[11px] text-slate-600">
+                                  Saat ini terdaftar <strong>{card.products.length} item</strong> di
+                                  katalog Anda. Tambah/ubah menu &amp; harga dari{" "}
+                                  <Link
+                                    href={dashboardHref}
+                                    className="font-bold text-blue-600 underline"
+                                  >
+                                    Dashboard → Katalog
+                                  </Link>
+                                  .
+                                </div>
                               </>
                             )}
 
+                            {/* GALLERY EDITOR (with Multi-Upload!) */}
                             {selectedBlock.type === "gallery" && (
                               <>
                                 <input
@@ -903,15 +1342,30 @@ export default function WebsiteBuilder({
                                       b.type === "gallery" ? { ...b, title: e.target.value } : b
                                     )
                                   }
+                                  placeholder="Judul Galeri"
                                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-bold"
                                 />
+                                <input
+                                  type="text"
+                                  value={selectedBlock.subtitle}
+                                  onChange={(e) =>
+                                    updateBlock(selectedBlock.id, (b) =>
+                                      b.type === "gallery" ? { ...b, subtitle: e.target.value } : b
+                                    )
+                                  }
+                                  placeholder="Subjudul Galeri"
+                                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                                />
                                 {selectedBlock.items.map((g, i) => (
-                                  <div key={i} className="flex items-center gap-2 rounded-lg bg-slate-50 p-1.5">
+                                  <div
+                                    key={i}
+                                    className="flex items-center gap-2 rounded-xl bg-slate-50 p-2"
+                                  >
                                     {g.imageUrl && (
                                       <img
                                         src={g.imageUrl}
                                         alt=""
-                                        className="h-10 w-10 rounded object-cover"
+                                        className="h-11 w-11 shrink-0 rounded-lg border object-cover"
                                       />
                                     )}
                                     <input
@@ -925,8 +1379,8 @@ export default function WebsiteBuilder({
                                           return { ...b, items };
                                         })
                                       }
-                                      placeholder="Keterangan foto"
-                                      className="flex-1 rounded border border-slate-300 px-2 py-1"
+                                      placeholder="Keterangan foto (opsional)"
+                                      className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1.5"
                                     />
                                     <button
                                       type="button"
@@ -937,35 +1391,51 @@ export default function WebsiteBuilder({
                                             : b
                                         )
                                       }
-                                      className="text-red-500"
+                                      className="rounded p-1 text-red-500 hover:bg-red-50"
                                     >
                                       <X className="h-4 w-4" />
                                     </button>
                                   </div>
                                 ))}
-                                <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-dashed border-slate-300 px-3 py-1.5 font-bold text-blue-600">
-                                  <Upload className="h-3.5 w-3.5" /> Tambah Foto Galeri
+                                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-dashed border-blue-300 bg-blue-50/50 px-3 py-2 font-bold text-blue-700 hover:bg-blue-50">
+                                  <Upload className="h-3.5 w-3.5" /> Upload Foto Galeri (Bisa Banyak)
                                   <input
                                     type="file"
                                     accept="image/*"
+                                    multiple
                                     className="hidden"
                                     onChange={async (e) => {
-                                      const f = e.target.files?.[0];
-                                      if (!f) return;
-                                      const url = await uploadImage(f);
-                                      if (url) {
+                                      const files = Array.from(e.target.files || []);
+                                      if (files.length === 0) return;
+                                      const uploadedUrls: string[] = [];
+                                      for (const file of files.slice(0, 10)) {
+                                        const url = await uploadImage(file);
+                                        if (url) uploadedUrls.push(url);
+                                      }
+                                      if (uploadedUrls.length > 0) {
                                         updateBlock(selectedBlock.id, (b) =>
                                           b.type === "gallery"
-                                            ? { ...b, items: [...b.items, { imageUrl: url, caption: "" }] }
+                                            ? {
+                                                ...b,
+                                                items: [
+                                                  ...b.items,
+                                                  ...uploadedUrls.map((u) => ({
+                                                    imageUrl: u,
+                                                    caption: "",
+                                                  })),
+                                                ],
+                                              }
                                             : b
                                         );
                                       }
+                                      e.target.value = "";
                                     }}
                                   />
                                 </label>
                               </>
                             )}
 
+                            {/* TESTIMONIALS EDITOR (Now with Role & Star Rating!) */}
                             {selectedBlock.type === "testimonials" && (
                               <>
                                 <input
@@ -973,12 +1443,28 @@ export default function WebsiteBuilder({
                                   value={selectedBlock.title}
                                   onChange={(e) =>
                                     updateBlock(selectedBlock.id, (b) =>
-                                      b.type === "testimonials" ? { ...b, title: e.target.value } : b
+                                      b.type === "testimonials"
+                                        ? { ...b, title: e.target.value }
+                                        : b
                                     )
                                   }
+                                  placeholder="Judul Testimoni"
                                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-bold"
                                 />
-                                <label className="flex items-center gap-2 font-semibold">
+                                <input
+                                  type="text"
+                                  value={selectedBlock.subtitle}
+                                  onChange={(e) =>
+                                    updateBlock(selectedBlock.id, (b) =>
+                                      b.type === "testimonials"
+                                        ? { ...b, subtitle: e.target.value }
+                                        : b
+                                    )
+                                  }
+                                  placeholder="Subjudul Testimoni"
+                                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                                />
+                                <label className="flex items-center gap-2 font-semibold text-slate-700">
                                   <input
                                     type="checkbox"
                                     checked={selectedBlock.showGoogleReviewBtn}
@@ -993,8 +1479,8 @@ export default function WebsiteBuilder({
                                   Tampilkan tombol Google Review
                                 </label>
                                 {selectedBlock.items.map((t, i) => (
-                                  <div key={i} className="space-y-1 rounded-lg bg-slate-50 p-2">
-                                    <div className="flex gap-1">
+                                  <div key={i} className="space-y-1.5 rounded-xl bg-slate-50 p-2.5">
+                                    <div className="flex items-center gap-1.5">
                                       <input
                                         type="text"
                                         value={t.name}
@@ -1006,8 +1492,8 @@ export default function WebsiteBuilder({
                                             return { ...b, items };
                                           })
                                         }
-                                        placeholder="Nama"
-                                        className="flex-1 rounded border border-slate-300 px-2 py-1 font-semibold"
+                                        placeholder="Nama Pelanggan"
+                                        className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1 font-semibold"
                                       />
                                       <button
                                         type="button"
@@ -1018,10 +1504,51 @@ export default function WebsiteBuilder({
                                               : b
                                           )
                                         }
-                                        className="text-red-500"
+                                        className="rounded p-1 text-red-500 hover:bg-red-50"
                                       >
                                         <X className="h-4 w-4" />
                                       </button>
+                                    </div>
+                                    <div className="flex items-center gap-1.5">
+                                      <input
+                                        type="text"
+                                        value={t.role}
+                                        onChange={(e) =>
+                                          updateBlock(selectedBlock.id, (b) => {
+                                            if (b.type !== "testimonials") return b;
+                                            const items = [...b.items];
+                                            items[i] = { ...items[i], role: e.target.value };
+                                            return { ...b, items };
+                                          })
+                                        }
+                                        placeholder="Label (misal: Pelanggan Setia)"
+                                        className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px]"
+                                      />
+                                      <div className="flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white px-1.5 py-1">
+                                        {[1, 2, 3, 4, 5].map((star) => (
+                                          <button
+                                            key={star}
+                                            type="button"
+                                            onClick={() =>
+                                              updateBlock(selectedBlock.id, (b) => {
+                                                if (b.type !== "testimonials") return b;
+                                                const items = [...b.items];
+                                                items[i] = { ...items[i], rating: star };
+                                                return { ...b, items };
+                                              })
+                                            }
+                                            title={`${star} Bintang`}
+                                          >
+                                            <Star
+                                              className={`h-3.5 w-3.5 ${
+                                                star <= (t.rating || 5)
+                                                  ? "fill-amber-400 text-amber-400"
+                                                  : "text-slate-300"
+                                              }`}
+                                            />
+                                          </button>
+                                        ))}
+                                      </div>
                                     </div>
                                     <textarea
                                       rows={2}
@@ -1034,8 +1561,8 @@ export default function WebsiteBuilder({
                                           return { ...b, items };
                                         })
                                       }
-                                      placeholder="Isi ulasan"
-                                      className="w-full rounded border border-slate-300 px-2 py-1"
+                                      placeholder="Isi ulasan pelanggan..."
+                                      className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1"
                                     />
                                   </div>
                                 ))}
@@ -1048,19 +1575,25 @@ export default function WebsiteBuilder({
                                             ...b,
                                             items: [
                                               ...b.items,
-                                              { name: "Pelanggan", role: "Pembeli", rating: 5, text: "Sangat memuaskan!" },
+                                              {
+                                                name: "Pelanggan Baru",
+                                                role: "Pelanggan",
+                                                rating: 5,
+                                                text: "Pelayanan sangat ramah dan memuaskan!",
+                                              },
                                             ],
                                           }
                                         : b
                                     )
                                   }
-                                  className="inline-flex items-center gap-1 font-bold text-blue-600"
+                                  className="inline-flex items-center gap-1 font-bold text-blue-600 hover:underline"
                                 >
                                   <Plus className="h-3.5 w-3.5" /> Tambah Testimoni
                                 </button>
                               </>
                             )}
 
+                            {/* BLOG EDITOR (Now with Date, Thumbnail, Remove Image & Excerpt!) */}
                             {selectedBlock.type === "blog" && (
                               <>
                                 <input
@@ -1071,11 +1604,26 @@ export default function WebsiteBuilder({
                                       b.type === "blog" ? { ...b, title: e.target.value } : b
                                     )
                                   }
+                                  placeholder="Judul Bagian Artikel"
                                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-bold"
                                 />
+                                <input
+                                  type="text"
+                                  value={selectedBlock.subtitle}
+                                  onChange={(e) =>
+                                    updateBlock(selectedBlock.id, (b) =>
+                                      b.type === "blog" ? { ...b, subtitle: e.target.value } : b
+                                    )
+                                  }
+                                  placeholder="Subjudul Artikel"
+                                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                                />
                                 {selectedBlock.posts.map((post, i) => (
-                                  <div key={post.id} className="space-y-1.5 rounded-lg bg-slate-50 p-2.5">
-                                    <div className="flex gap-1">
+                                  <div
+                                    key={post.id}
+                                    className="space-y-1.5 rounded-xl bg-slate-50 p-2.5"
+                                  >
+                                    <div className="flex gap-1.5">
                                       <input
                                         type="text"
                                         value={post.title}
@@ -1087,8 +1635,8 @@ export default function WebsiteBuilder({
                                             return { ...b, posts };
                                           })
                                         }
-                                        placeholder="Judul Artikel"
-                                        className="flex-1 rounded border border-slate-300 px-2 py-1 font-bold"
+                                        placeholder="Judul Artikel / Promo"
+                                        className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1 font-bold"
                                       />
                                       <button
                                         type="button"
@@ -1099,11 +1647,25 @@ export default function WebsiteBuilder({
                                               : b
                                           )
                                         }
-                                        className="text-red-500"
+                                        className="rounded p-1 text-red-500 hover:bg-red-50"
                                       >
                                         <X className="h-4 w-4" />
                                       </button>
                                     </div>
+                                    <input
+                                      type="text"
+                                      value={post.date}
+                                      onChange={(e) =>
+                                        updateBlock(selectedBlock.id, (b) => {
+                                          if (b.type !== "blog") return b;
+                                          const posts = [...b.posts];
+                                          posts[i] = { ...posts[i], date: e.target.value };
+                                          return { ...b, posts };
+                                        })
+                                      }
+                                      placeholder="Tanggal (contoh: 12 Desember 2026)"
+                                      className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px]"
+                                    />
                                     <textarea
                                       rows={3}
                                       value={post.content}
@@ -1114,35 +1676,61 @@ export default function WebsiteBuilder({
                                           posts[i] = {
                                             ...posts[i],
                                             content: e.target.value,
-                                            excerpt: e.target.value.slice(0, 120),
+                                            excerpt: e.target.value.slice(0, 130),
                                           };
                                           return { ...b, posts };
                                         })
                                       }
-                                      placeholder="Isi artikel / berita..."
-                                      className="w-full rounded border border-slate-300 px-2 py-1"
+                                      placeholder="Tulis isi lengkap artikel atau pengumuman promo..."
+                                      className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1"
                                     />
-                                    <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold">
-                                      <Upload className="h-3 w-3" /> {post.imageUrl ? "Ganti Foto" : "Foto Artikel"}
-                                      <input
-                                        type="file"
-                                        accept="image/*"
-                                        className="hidden"
-                                        onChange={async (e) => {
-                                          const f = e.target.files?.[0];
-                                          if (!f) return;
-                                          const url = await uploadImage(f);
-                                          if (url) {
+                                    <div className="flex items-center gap-2">
+                                      {post.imageUrl && (
+                                        <img
+                                          src={post.imageUrl}
+                                          alt=""
+                                          className="h-9 w-12 rounded border object-cover"
+                                        />
+                                      )}
+                                      <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold">
+                                        <Upload className="h-3 w-3" />{" "}
+                                        {post.imageUrl ? "Ganti Foto" : "Foto Artikel"}
+                                        <input
+                                          type="file"
+                                          accept="image/*"
+                                          className="hidden"
+                                          onChange={async (e) => {
+                                            const f = e.target.files?.[0];
+                                            if (!f) return;
+                                            const url = await uploadImage(f);
+                                            if (url) {
+                                              updateBlock(selectedBlock.id, (b) => {
+                                                if (b.type !== "blog") return b;
+                                                const posts = [...b.posts];
+                                                posts[i] = { ...posts[i], imageUrl: url };
+                                                return { ...b, posts };
+                                              });
+                                            }
+                                          }}
+                                        />
+                                      </label>
+                                      {post.imageUrl && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
                                             updateBlock(selectedBlock.id, (b) => {
                                               if (b.type !== "blog") return b;
                                               const posts = [...b.posts];
-                                              posts[i] = { ...posts[i], imageUrl: url };
+                                              posts[i] = { ...posts[i], imageUrl: "" };
                                               return { ...b, posts };
-                                            });
+                                            })
                                           }
-                                        }}
-                                      />
-                                    </label>
+                                          className="text-[11px] text-red-600 hover:underline"
+                                        >
+                                          Hapus Foto
+                                        </button>
+                                      )}
+                                    </div>
                                   </div>
                                 ))}
                                 <button
@@ -1163,7 +1751,8 @@ export default function WebsiteBuilder({
                                                 }),
                                                 imageUrl: "",
                                                 excerpt: "",
-                                                content: "Tulis isi berita atau promo terbaru Anda di sini...",
+                                                content:
+                                                  "Tulis isi berita, tips, atau promo terbaru usaha Anda di sini...",
                                               },
                                               ...b.posts,
                                             ],
@@ -1171,13 +1760,14 @@ export default function WebsiteBuilder({
                                         : b
                                     )
                                   }
-                                  className="inline-flex items-center gap-1 font-bold text-blue-600"
+                                  className="inline-flex items-center gap-1 font-bold text-blue-600 hover:underline"
                                 >
                                   <Plus className="h-3.5 w-3.5" /> Tulis Artikel Baru
                                 </button>
                               </>
                             )}
 
+                            {/* FAQ EDITOR */}
                             {selectedBlock.type === "faq" && (
                               <>
                                 <input
@@ -1188,11 +1778,12 @@ export default function WebsiteBuilder({
                                       b.type === "faq" ? { ...b, title: e.target.value } : b
                                     )
                                   }
+                                  placeholder="Judul Bagian FAQ"
                                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-bold"
                                 />
                                 {selectedBlock.items.map((q, i) => (
-                                  <div key={i} className="space-y-1 rounded-lg bg-slate-50 p-2">
-                                    <div className="flex gap-1">
+                                  <div key={i} className="space-y-1.5 rounded-xl bg-slate-50 p-2.5">
+                                    <div className="flex gap-1.5">
                                       <input
                                         type="text"
                                         value={q.question}
@@ -1205,7 +1796,7 @@ export default function WebsiteBuilder({
                                           })
                                         }
                                         placeholder="Pertanyaan"
-                                        className="flex-1 rounded border border-slate-300 px-2 py-1 font-semibold"
+                                        className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1 font-semibold"
                                       />
                                       <button
                                         type="button"
@@ -1216,7 +1807,7 @@ export default function WebsiteBuilder({
                                               : b
                                           )
                                         }
-                                        className="text-red-500"
+                                        className="rounded p-1 text-red-500 hover:bg-red-50"
                                       >
                                         <X className="h-4 w-4" />
                                       </button>
@@ -1232,8 +1823,8 @@ export default function WebsiteBuilder({
                                           return { ...b, items };
                                         })
                                       }
-                                      placeholder="Jawaban"
-                                      className="w-full rounded border border-slate-300 px-2 py-1"
+                                      placeholder="Jawaban lengkap..."
+                                      className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1"
                                     />
                                   </div>
                                 ))}
@@ -1246,19 +1837,23 @@ export default function WebsiteBuilder({
                                             ...b,
                                             items: [
                                               ...b.items,
-                                              { question: "Pertanyaan baru?", answer: "Tulis jawaban di sini." },
+                                              {
+                                                question: "Pertanyaan baru?",
+                                                answer: "Tulis jawaban di sini.",
+                                              },
                                             ],
                                           }
                                         : b
                                     )
                                   }
-                                  className="inline-flex items-center gap-1 font-bold text-blue-600"
+                                  className="inline-flex items-center gap-1 font-bold text-blue-600 hover:underline"
                                 >
-                                  <Plus className="h-3.5 w-3.5" /> Tambah FAQ
+                                  <Plus className="h-3.5 w-3.5" /> Tambah Pertanyaan FAQ
                                 </button>
                               </>
                             )}
 
+                            {/* CTA EDITOR */}
                             {selectedBlock.type === "cta" && (
                               <>
                                 <input
@@ -1289,7 +1884,9 @@ export default function WebsiteBuilder({
                                     value={selectedBlock.buttonText}
                                     onChange={(e) =>
                                       updateBlock(selectedBlock.id, (b) =>
-                                        b.type === "cta" ? { ...b, buttonText: e.target.value } : b
+                                        b.type === "cta"
+                                          ? { ...b, buttonText: e.target.value }
+                                          : b
                                       )
                                     }
                                     placeholder="Teks Tombol"
@@ -1310,6 +1907,7 @@ export default function WebsiteBuilder({
                               </>
                             )}
 
+                            {/* CONTACT EDITOR */}
                             {selectedBlock.type === "contact" && (
                               <>
                                 <input
@@ -1320,16 +1918,32 @@ export default function WebsiteBuilder({
                                       b.type === "contact" ? { ...b, title: e.target.value } : b
                                     )
                                   }
+                                  placeholder="Judul Kontak"
                                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-bold"
                                 />
-                                <div className="space-y-1.5">
+                                <input
+                                  type="text"
+                                  value={selectedBlock.subtitle}
+                                  onChange={(e) =>
+                                    updateBlock(selectedBlock.id, (b) =>
+                                      b.type === "contact"
+                                        ? { ...b, subtitle: e.target.value }
+                                        : b
+                                    )
+                                  }
+                                  placeholder="Subjudul Kontak"
+                                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                                />
+                                <div className="space-y-1.5 pt-1">
                                   <label className="flex items-center gap-2">
                                     <input
                                       type="checkbox"
                                       checked={selectedBlock.showWifi}
                                       onChange={(e) =>
                                         updateBlock(selectedBlock.id, (b) =>
-                                          b.type === "contact" ? { ...b, showWifi: e.target.checked } : b
+                                          b.type === "contact"
+                                            ? { ...b, showWifi: e.target.checked }
+                                            : b
                                         )
                                       }
                                     />
@@ -1341,7 +1955,9 @@ export default function WebsiteBuilder({
                                       checked={selectedBlock.showPayment}
                                       onChange={(e) =>
                                         updateBlock(selectedBlock.id, (b) =>
-                                          b.type === "contact" ? { ...b, showPayment: e.target.checked } : b
+                                          b.type === "contact"
+                                            ? { ...b, showPayment: e.target.checked }
+                                            : b
                                         )
                                       }
                                     />
@@ -1353,7 +1969,9 @@ export default function WebsiteBuilder({
                                       checked={selectedBlock.showSocials}
                                       onChange={(e) =>
                                         updateBlock(selectedBlock.id, (b) =>
-                                          b.type === "contact" ? { ...b, showSocials: e.target.checked } : b
+                                          b.type === "contact"
+                                            ? { ...b, showSocials: e.target.checked }
+                                            : b
                                         )
                                       }
                                     />
@@ -1372,7 +1990,7 @@ export default function WebsiteBuilder({
                 <button
                   type="button"
                   onClick={() => setShowAddBlock(true)}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-blue-300 bg-blue-50/50 py-2.5 text-xs font-extrabold text-blue-700 hover:bg-blue-50"
+                  className="flex w-full items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-blue-300 bg-blue-50/50 py-3 text-xs font-extrabold text-blue-700 hover:bg-blue-50"
                 >
                   <Plus className="h-4 w-4" /> Tambah Blok Baru
                 </button>
@@ -1381,30 +1999,41 @@ export default function WebsiteBuilder({
           </div>
         </aside>
 
-        {/* RIGHT: Live Real-Time Preview */}
+        {/* RIGHT: Live Real-Time Preview (Container-Query Accurate!) */}
         <section
           className={`${
             mobileMode === "preview" ? "flex" : "hidden"
           } min-w-0 flex-1 items-start justify-center overflow-y-auto bg-slate-200/80 p-3 lg:flex lg:p-6`}
         >
           <div
-            className={`w-full overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-xl transition-all ${
-              previewDevice === "mobile" ? "max-w-[390px]" : "max-w-full"
+            className={`w-full overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-2xl transition-all duration-300 ${
+              previewDevice === "mobile"
+                ? "max-w-[390px]"
+                : previewDevice === "tablet"
+                ? "max-w-[768px]"
+                : "max-w-full"
             }`}
           >
             <div className="flex items-center gap-1.5 border-b border-slate-200 bg-slate-100 px-3 py-2 text-[11px] text-slate-500">
               <span className="h-2.5 w-2.5 rounded-full bg-rose-400" />
               <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
               <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
-              <span className="ml-2 truncate font-mono">
-                {subdomain ? `${subdomain}.${rootDomain}` : `/site/${card.slug}`}
-              </span>
-              <span className="ml-auto inline-flex items-center gap-1 rounded bg-white px-2 py-0.5 text-[10px] font-bold text-slate-600">
-                <Sparkles className="h-3 w-3 text-blue-600" /> Live Preview
+              <span className="ml-2 truncate font-mono">{previewDisplayDomain}</span>
+              <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded bg-white px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                <Sparkles className="h-3 w-3 text-blue-600" /> Klik blok untuk edit
               </span>
             </div>
-            <div className="max-h-[calc(100vh-140px)] overflow-y-auto">
-              <WebsiteRenderer card={card} config={config} previewMode />
+            <div ref={previewScrollRef} className="max-h-[calc(100dvh-132px)] overflow-y-auto">
+              <WebsiteRenderer
+                card={card}
+                config={config}
+                previewMode
+                selectedBlockId={selectedBlockId}
+                onSelectBlock={(id) => {
+                  selectBlock(id, false);
+                  setMobileMode("editor");
+                }}
+              />
             </div>
           </div>
         </section>
@@ -1417,7 +2046,9 @@ export default function WebsiteBuilder({
             <div className="mb-4 flex items-center justify-between">
               <div>
                 <h3 className="text-base font-extrabold">Pilih Blok untuk Ditambahkan</h3>
-                <p className="text-xs text-slate-500">Klik blok yang ingin ditampilkan di website Anda.</p>
+                <p className="text-xs text-slate-500">
+                  Klik blok yang ingin ditampilkan di halaman website Anda.
+                </p>
               </div>
               <button
                 type="button"
@@ -1445,6 +2076,116 @@ export default function WebsiteBuilder({
                   </button>
                 );
               })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 12-Template Visual Gallery Modal */}
+      {showTemplateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-3 backdrop-blur-xs sm:p-5">
+          <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
+              <div>
+                <h3 className="flex items-center gap-2 text-base font-extrabold sm:text-lg">
+                  <LayoutTemplate className="h-5 w-5 text-indigo-600" />
+                  Galeri Template Spesifik Usaha (12 Desain Siap Pakai)
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Pilih kategori usaha Anda — warna, tata letak, dan teks otomatis menyesuaikan!
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTemplateModal(false)}
+                className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Category Filter Pills */}
+            <div className="flex flex-wrap gap-1.5 border-b border-slate-100 bg-slate-50 px-5 py-2.5">
+              {(
+                [
+                  { key: "ALL", label: "Semua (12)" },
+                  { key: "Kuliner", label: "☕ Kuliner & Kafe" },
+                  { key: "Gaya Hidup", label: "💈 Barbershop, Salon & Penginapan" },
+                  { key: "Jasa & Rental", label: "🚗 Jasa, Sewa & Bengkel" },
+                  { key: "Retail & UMKM", label: "🛍️ Retail & UMKM" },
+                ] as const
+              ).map((cat) => (
+                <button
+                  key={cat.key}
+                  type="button"
+                  onClick={() => setTemplateCategory(cat.key)}
+                  className={`rounded-full px-3 py-1 text-xs font-extrabold transition ${
+                    templateCategory === cat.key
+                      ? "bg-indigo-600 text-white shadow-2xs"
+                      : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Template Cards Grid */}
+            <div className="flex-1 overflow-y-auto p-5">
+              <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                {filteredTemplates.map((tpl) => (
+                  <div
+                    key={tpl.id}
+                    className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:-translate-y-0.5 hover:border-indigo-400 hover:shadow-lg"
+                  >
+                    {/* Visual Mini Header Preview */}
+                    <div>
+                      <div
+                        className="flex items-center justify-between px-4 py-4"
+                        style={{
+                          backgroundColor: tpl.bgSwatch,
+                          borderBottom: "1px solid rgba(148,163,184,0.22)",
+                        }}
+                      >
+                        <span className="text-3xl">{tpl.emoji}</span>
+                        <span
+                          className="rounded-full px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-2xs"
+                          style={{ backgroundColor: tpl.accentSwatch }}
+                        >
+                          {tpl.category}
+                        </span>
+                      </div>
+
+                      <div className="p-4">
+                        <h4 className="text-sm font-extrabold text-slate-900">{tpl.name}</h4>
+                        <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                          {tpl.tagline}
+                        </p>
+                        <div className="mt-3 flex flex-wrap gap-1">
+                          {tpl.highlights.map((h) => (
+                            <span
+                              key={h}
+                              className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600"
+                            >
+                              {h}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="border-t border-slate-100 p-3">
+                      <button
+                        type="button"
+                        onClick={() => applyTemplate(tpl)}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 py-2 text-xs font-extrabold text-white transition group-hover:bg-indigo-600"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" /> Pakai Template Ini
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </div>

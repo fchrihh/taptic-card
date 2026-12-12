@@ -28,7 +28,7 @@ import {
 import type { PublicCardData } from "@/components/PublicCardView";
 import type { WifiNetworkItem } from "@/lib/wifi";
 import type { BlogPostItem, WebsiteConfig } from "@/lib/website";
-import { THEME_PRESETS } from "@/lib/website";
+import { THEME_PRESETS, isHexColorDark } from "@/lib/website";
 import { buildWifiQrPayload, formatRupiah, getAppBaseUrl, normalizeWhatsApp } from "@/lib/utils";
 import { calcTotals } from "@/lib/pos";
 import { saveRecentOrder } from "@/lib/recent-orders";
@@ -37,21 +37,26 @@ import QrModal from "@/components/QrModal";
 import RecentOrderBanner from "@/components/RecentOrderBanner";
 import SocialIcon from "@/components/SocialIcon";
 import VariantPickerModal from "@/components/VariantPickerModal";
+import LoyaltyCardWidget from "@/components/LoyaltyCardWidget";
 
 export default function WebsiteRenderer({
   card,
   config,
   previewMode = false,
+  selectedBlockId = null,
+  onSelectBlock,
 }: {
   card: PublicCardData;
   config: WebsiteConfig;
   previewMode?: boolean;
+  selectedBlockId?: string | null;
+  onSelectBlock?: (blockId: string) => void;
 }) {
   const router = useRouter();
   const preset = THEME_PRESETS[config.preset] || THEME_PRESETS.clean;
-  const isDark = preset.isDark;
   const primary = config.primaryColor || preset.primaryColor;
   const bgColor = config.bgColor || preset.bgColor;
+  const isDark = isHexColorDark(bgColor, preset.isDark);
 
   const fontClass =
     config.font === "serif"
@@ -365,7 +370,7 @@ export default function WebsiteRenderer({
 
   return (
     <div
-      className={`min-h-screen ${fontClass} ${textMain}`}
+      className={`@container min-h-screen ${fontClass} ${textMain}`}
       style={{ backgroundColor: bgColor }}
     >
       {/* Top Navbar */}
@@ -374,17 +379,17 @@ export default function WebsiteRenderer({
           isDark ? "border-slate-800 bg-slate-950/85" : "border-slate-200/80 bg-white/85"
         }`}
       >
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <a href="#" className="flex items-center gap-2.5">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 @sm:px-6">
+          <a href="#" className="flex min-w-0 items-center gap-2.5">
             {card.logoUrl ? (
               <img
                 src={card.logoUrl}
                 alt={card.businessName}
-                className="h-9 w-9 rounded-xl object-cover shadow-xs"
+                className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-xs"
               />
             ) : (
               <span
-                className="flex h-9 w-9 items-center justify-center rounded-xl text-white"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white"
                 style={{ backgroundColor: primary }}
               >
                 <Store className="h-5 w-5" />
@@ -409,7 +414,7 @@ export default function WebsiteRenderer({
             </div>
           </a>
 
-          <nav className="hidden items-center gap-5 text-xs font-semibold md:flex">
+          <nav className="hidden items-center gap-5 text-xs font-semibold @md:flex">
             {navLinks.map((n) => (
               <a
                 key={n.href}
@@ -462,30 +467,51 @@ export default function WebsiteRenderer({
       {/* Render Website Blocks */}
       <main className="pb-20">
         {visibleBlocks.map((block) => {
+          const isSelected = previewMode && selectedBlockId === block.id;
+          const previewRing = previewMode
+            ? `cursor-pointer transition-shadow ${
+                isSelected
+                  ? "ring-2 ring-blue-500 ring-inset"
+                  : "hover:ring-1 hover:ring-blue-400/60 hover:ring-inset"
+              }`
+            : "";
+          const selectProps = previewMode && onSelectBlock
+            ? {
+                "data-block-id": block.id,
+                onClick: () => onSelectBlock(block.id),
+              }
+            : {};
+
           /* 1. HERO */
           if (block.type === "hero") {
-            if (block.layout === "overlay" && block.imageUrl) {
+            if (block.layout === "overlay") {
+              const overlayBg = block.imageUrl
+                ? {
+                    backgroundImage: `linear-gradient(rgba(15,23,42,0.70), rgba(15,23,42,0.82)), url(${block.imageUrl})`,
+                    backgroundSize: "cover",
+                    backgroundPosition: "center",
+                  }
+                : {
+                    backgroundImage: `radial-gradient(circle at 20% 20%, ${primary}55 0%, transparent 55%), linear-gradient(135deg, #090d16 0%, #111827 60%, #1e293b 100%)`,
+                  };
               return (
                 <section
                   key={block.id}
-                  className="relative overflow-hidden px-4 py-20 text-white sm:py-28"
-                  style={{
-                    backgroundImage: `linear-gradient(rgba(15,23,42,0.68), rgba(15,23,42,0.78)), url(${block.imageUrl})`,
-                    backgroundSize: "cover",
-                    backgroundPosition: "center",
-                  }}
+                  {...selectProps}
+                  className={`relative overflow-hidden px-4 py-16 text-white @sm:py-24 ${previewRing}`}
+                  style={overlayBg}
                 >
                   <div className="mx-auto max-w-3xl text-center">
                     {block.badge && (
-                      <span className="mb-4 inline-block rounded-full bg-white/15 px-3.5 py-1 text-xs font-bold backdrop-blur">
+                      <span className="mb-4 inline-block rounded-full border border-white/20 bg-white/15 px-3.5 py-1 text-xs font-bold backdrop-blur">
                         {block.badge}
                       </span>
                     )}
-                    <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl">
+                    <h1 className="text-3xl font-extrabold tracking-tight @sm:text-5xl">
                       {block.title}
                     </h1>
                     {block.subtitle && (
-                      <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-slate-200 sm:text-base">
+                      <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-slate-200 @sm:text-base">
                         {block.subtitle}
                       </p>
                     )}
@@ -515,8 +541,12 @@ export default function WebsiteRenderer({
 
             if (block.layout === "split") {
               return (
-                <section key={block.id} className="mx-auto max-w-5xl px-4 py-12 sm:px-6 sm:py-16">
-                  <div className="grid items-center gap-8 md:grid-cols-2">
+                <section
+                  key={block.id}
+                  {...selectProps}
+                  className={`mx-auto max-w-5xl px-4 py-10 @sm:px-6 @sm:py-16 ${previewRing}`}
+                >
+                  <div className="grid items-center gap-8 @md:grid-cols-2">
                     <div>
                       {block.badge && (
                         <span
@@ -526,11 +556,11 @@ export default function WebsiteRenderer({
                           {block.badge}
                         </span>
                       )}
-                      <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+                      <h1 className="text-3xl font-extrabold tracking-tight @sm:text-4xl">
                         {block.title}
                       </h1>
                       {block.subtitle && (
-                        <p className={`mt-3 text-sm leading-relaxed sm:text-base ${textMuted}`}>
+                        <p className={`mt-3 text-sm leading-relaxed @sm:text-base ${textMuted}`}>
                           {block.subtitle}
                         </p>
                       )}
@@ -559,14 +589,32 @@ export default function WebsiteRenderer({
                         <img
                           src={block.imageUrl}
                           alt={block.title}
-                          className="h-72 w-full object-cover sm:h-80"
+                          className="h-64 w-full object-cover @sm:h-80"
                         />
+                      ) : card.logoUrl ? (
+                        <div
+                          className="flex h-60 flex-col items-center justify-center gap-3 p-6 text-white"
+                          style={{
+                            backgroundImage: `linear-gradient(135deg, ${primary} 0%, #0f172a 100%)`,
+                          }}
+                        >
+                          <img
+                            src={card.logoUrl}
+                            alt={card.businessName}
+                            className="h-24 w-24 rounded-2xl bg-white/95 object-contain p-2 shadow-lg"
+                          />
+                          <span className="text-xs font-bold tracking-wide opacity-90">
+                            {card.businessName}
+                          </span>
+                        </div>
                       ) : (
                         <div
-                          className="flex h-64 items-center justify-center text-white/90"
-                          style={{ backgroundColor: primary }}
+                          className="flex h-60 items-center justify-center text-white/90"
+                          style={{
+                            backgroundImage: `linear-gradient(135deg, ${primary} 0%, #0f172a 100%)`,
+                          }}
                         >
-                          <Store className="h-16 w-16 opacity-60" />
+                          <Store className="h-16 w-16 opacity-75" />
                         </div>
                       )}
                     </div>
@@ -577,7 +625,11 @@ export default function WebsiteRenderer({
 
             // Center layout
             return (
-              <section key={block.id} className="mx-auto max-w-4xl px-4 py-14 text-center sm:px-6 sm:py-20">
+              <section
+                key={block.id}
+                {...selectProps}
+                className={`mx-auto max-w-4xl px-4 py-12 text-center @sm:px-6 @sm:py-20 ${previewRing}`}
+              >
                 {block.badge && (
                   <span
                     className="mb-4 inline-block rounded-full px-3.5 py-1 text-xs font-bold text-white"
@@ -586,9 +638,9 @@ export default function WebsiteRenderer({
                     {block.badge}
                   </span>
                 )}
-                <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl">{block.title}</h1>
+                <h1 className="text-3xl font-extrabold tracking-tight @sm:text-5xl">{block.title}</h1>
                 {block.subtitle && (
-                  <p className={`mx-auto mt-4 max-w-2xl text-sm leading-relaxed sm:text-lg ${textMuted}`}>
+                  <p className={`mx-auto mt-4 max-w-2xl text-sm leading-relaxed @sm:text-lg ${textMuted}`}>
                     {block.subtitle}
                   </p>
                 )}
@@ -627,17 +679,22 @@ export default function WebsiteRenderer({
           /* 2. ABOUT */
           if (block.type === "about") {
             return (
-              <section id="about" key={block.id} className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+              <section
+                id="about"
+                key={block.id}
+                {...selectProps}
+                className={`mx-auto max-w-5xl px-4 py-10 @sm:px-6 ${previewRing}`}
+              >
                 <div
-                  className={`grid items-center gap-8 rounded-3xl border p-6 shadow-xs sm:p-10 md:grid-cols-2 ${cardBg}`}
+                  className={`grid items-center gap-8 rounded-3xl border p-6 shadow-xs @sm:p-10 @md:grid-cols-2 ${cardBg}`}
                 >
-                  <div className={block.imageSide === "left" ? "md:order-2" : ""}>
-                    <h2 className="text-2xl font-extrabold sm:text-3xl">{block.title}</h2>
+                  <div className={block.imageSide === "left" ? "@md:order-2" : ""}>
+                    <h2 className="text-2xl font-extrabold @sm:text-3xl">{block.title}</h2>
                     <p className={`mt-4 whitespace-pre-line text-sm leading-relaxed ${textMuted}`}>
                       {block.body}
                     </p>
                   </div>
-                  <div className={block.imageSide === "left" ? "md:order-1" : ""}>
+                  <div className={block.imageSide === "left" ? "@md:order-1" : ""}>
                     {block.imageUrl ? (
                       <img
                         src={block.imageUrl}
@@ -660,12 +717,16 @@ export default function WebsiteRenderer({
           /* 3. FEATURES */
           if (block.type === "features") {
             return (
-              <section key={block.id} className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+              <section
+                key={block.id}
+                {...selectProps}
+                className={`mx-auto max-w-5xl px-4 py-10 @sm:px-6 ${previewRing}`}
+              >
                 <div className="mb-8 text-center">
-                  <h2 className="text-2xl font-extrabold sm:text-3xl">{block.title}</h2>
+                  <h2 className="text-2xl font-extrabold @sm:text-3xl">{block.title}</h2>
                   {block.subtitle && <p className={`mt-1.5 text-sm ${textMuted}`}>{block.subtitle}</p>}
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid gap-4 @sm:grid-cols-2 @lg:grid-cols-3">
                   {block.items.map((item, idx) => (
                     <div key={idx} className={`rounded-2xl border p-5 shadow-xs ${cardBg}`}>
                       <div className="mb-3 text-2xl">{item.icon || "⭐"}</div>
@@ -681,9 +742,14 @@ export default function WebsiteRenderer({
           /* 4. CATALOG & ONLINE ORDERING */
           if (block.type === "catalog") {
             return (
-              <section id="catalog" key={block.id} className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+              <section
+                id="catalog"
+                key={block.id}
+                {...selectProps}
+                className={`mx-auto max-w-5xl px-4 py-10 @sm:px-6 ${previewRing}`}
+              >
                 <div className="mb-6 text-center">
-                  <h2 className="text-2xl font-extrabold sm:text-3xl">
+                  <h2 className="text-2xl font-extrabold @sm:text-3xl">
                     {block.title || card.catalogTitle}
                   </h2>
                   {block.subtitle && <p className={`mt-1.5 text-sm ${textMuted}`}>{block.subtitle}</p>}
@@ -697,7 +763,10 @@ export default function WebsiteRenderer({
                         <button
                           key={cat}
                           type="button"
-                          onClick={() => setSelectedCategory(cat)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedCategory(cat);
+                          }}
                           style={active ? { backgroundColor: primary } : undefined}
                           className={`px-4 py-1.5 text-xs font-bold transition ${btnRadius} ${
                             active ? "text-white" : `border ${cardBg}`
@@ -715,7 +784,7 @@ export default function WebsiteRenderer({
                     Belum ada produk/menu di katalog. Tambahkan produk di Dashboard → tab Katalog.
                   </div>
                 ) : (
-                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="grid gap-4 @sm:grid-cols-2 @lg:grid-cols-3">
                     {filteredProducts.map((prod) => (
                       <div
                         key={prod.id}
@@ -838,17 +907,22 @@ export default function WebsiteRenderer({
           /* 5. GALLERY */
           if (block.type === "gallery") {
             return (
-              <section id="gallery" key={block.id} className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+              <section
+                id="gallery"
+                key={block.id}
+                {...selectProps}
+                className={`mx-auto max-w-5xl px-4 py-10 @sm:px-6 ${previewRing}`}
+              >
                 <div className="mb-8 text-center">
-                  <h2 className="text-2xl font-extrabold sm:text-3xl">{block.title}</h2>
+                  <h2 className="text-2xl font-extrabold @sm:text-3xl">{block.title}</h2>
                   {block.subtitle && <p className={`mt-1.5 text-sm ${textMuted}`}>{block.subtitle}</p>}
                 </div>
                 {block.items.length === 0 ? (
                   <div className={`rounded-2xl border p-8 text-center text-xs ${cardBg} ${textMuted}`}>
-                    Belum ada foto di galeri.
+                    Belum ada foto di galeri. Unggah foto produk, suasana, atau portofolio di editor.
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  <div className="grid grid-cols-2 gap-3 @sm:grid-cols-3">
                     {block.items.map((g, idx) => (
                       <button
                         key={idx}
@@ -879,12 +953,16 @@ export default function WebsiteRenderer({
           /* 6. TESTIMONIALS & GOOGLE REVIEW */
           if (block.type === "testimonials") {
             return (
-              <section key={block.id} className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+              <section
+                key={block.id}
+                {...selectProps}
+                className={`mx-auto max-w-5xl px-4 py-10 @sm:px-6 ${previewRing}`}
+              >
                 <div className="mb-8 text-center">
-                  <h2 className="text-2xl font-extrabold sm:text-3xl">{block.title}</h2>
+                  <h2 className="text-2xl font-extrabold @sm:text-3xl">{block.title}</h2>
                   {block.subtitle && <p className={`mt-1.5 text-sm ${textMuted}`}>{block.subtitle}</p>}
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid gap-4 @sm:grid-cols-2 @lg:grid-cols-3">
                   {block.items.map((t, idx) => (
                     <div key={idx} className={`rounded-2xl border p-5 shadow-xs ${cardBg}`}>
                       <div className="mb-2 flex gap-0.5">
@@ -922,12 +1000,17 @@ export default function WebsiteRenderer({
           /* 7. BLOG / ARTICLES */
           if (block.type === "blog") {
             return (
-              <section id="blog" key={block.id} className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+              <section
+                id="blog"
+                key={block.id}
+                {...selectProps}
+                className={`mx-auto max-w-5xl px-4 py-10 @sm:px-6 ${previewRing}`}
+              >
                 <div className="mb-8 text-center">
-                  <h2 className="text-2xl font-extrabold sm:text-3xl">{block.title}</h2>
+                  <h2 className="text-2xl font-extrabold @sm:text-3xl">{block.title}</h2>
                   {block.subtitle && <p className={`mt-1.5 text-sm ${textMuted}`}>{block.subtitle}</p>}
                 </div>
-                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid gap-5 @sm:grid-cols-2 @lg:grid-cols-3">
                   {block.posts.map((post) => (
                     <article
                       key={post.id}
@@ -950,7 +1033,10 @@ export default function WebsiteRenderer({
                         </p>
                         <button
                           type="button"
-                          onClick={() => setActivePost(post)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActivePost(post);
+                          }}
                           style={{ color: primary }}
                           className="mt-4 inline-flex items-center gap-1 text-xs font-bold hover:underline"
                         >
@@ -967,8 +1053,12 @@ export default function WebsiteRenderer({
           /* 8. FAQ */
           if (block.type === "faq") {
             return (
-              <section key={block.id} className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
-                <h2 className="mb-6 text-center text-2xl font-extrabold sm:text-3xl">{block.title}</h2>
+              <section
+                key={block.id}
+                {...selectProps}
+                className={`mx-auto max-w-3xl px-4 py-10 @sm:px-6 ${previewRing}`}
+              >
+                <h2 className="mb-6 text-center text-2xl font-extrabold @sm:text-3xl">{block.title}</h2>
                 <div className="space-y-2.5">
                   {block.items.map((item, idx) => {
                     const key = `${block.id}-${idx}`;
@@ -1001,12 +1091,16 @@ export default function WebsiteRenderer({
           /* 9. CTA BANNER */
           if (block.type === "cta") {
             return (
-              <section key={block.id} className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+              <section
+                key={block.id}
+                {...selectProps}
+                className={`mx-auto max-w-5xl px-4 py-10 @sm:px-6 ${previewRing}`}
+              >
                 <div
-                  className="rounded-3xl p-8 text-center text-white shadow-md sm:p-12"
+                  className="rounded-3xl p-8 text-center text-white shadow-md @sm:p-12"
                   style={{ backgroundColor: primary }}
                 >
-                  <h2 className="text-2xl font-extrabold sm:text-3xl">{block.title}</h2>
+                  <h2 className="text-2xl font-extrabold @sm:text-3xl">{block.title}</h2>
                   {block.subtitle && (
                     <p className="mx-auto mt-2 max-w-xl text-sm opacity-90">{block.subtitle}</p>
                   )}
@@ -1026,13 +1120,32 @@ export default function WebsiteRenderer({
           /* 10. CONTACT, WI-FI, PAYMENT & SOCIALS */
           if (block.type === "contact") {
             return (
-              <section id="contact" key={block.id} className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+              <section
+                id="contact"
+                key={block.id}
+                {...selectProps}
+                className={`mx-auto max-w-5xl px-4 py-10 @sm:px-6 ${previewRing}`}
+              >
                 <div className="mb-8 text-center">
-                  <h2 className="text-2xl font-extrabold sm:text-3xl">{block.title}</h2>
+                  <h2 className="text-2xl font-extrabold @sm:text-3xl">{block.title}</h2>
                   {block.subtitle && <p className={`mt-1.5 text-sm ${textMuted}`}>{block.subtitle}</p>}
                 </div>
 
-                <div className="grid gap-4 md:grid-cols-2">
+                {card.enableLoyalty && (
+                  <div className="mb-4">
+                    <LoyaltyCardWidget
+                      slug={card.slug}
+                      target={card.loyaltyTarget || 10}
+                      reward={card.loyaltyReward || "Gratis 1 Menu Pilihan"}
+                      minOrder={card.loyaltyMinOrder || 0}
+                      cardSurface={cardBg}
+                      subSurface={subtleBg}
+                      mutedText={textMuted}
+                    />
+                  </div>
+                )}
+
+                <div className="grid gap-4 @md:grid-cols-2">
                   {/* Left: WA, Maps, Address, Hours */}
                   <div className={`space-y-4 rounded-2xl border p-5 shadow-xs ${cardBg}`}>
                     <h3 className="text-sm font-extrabold">Kontak & Lokasi</h3>
