@@ -20,7 +20,6 @@ import {
   Smartphone,
   ExternalLink,
   Upload,
-  Sparkles,
   X,
   Copy,
   Check,
@@ -1276,7 +1275,7 @@ export default function WebsiteBuilder({
                                             items: [
                                               ...b.items,
                                               {
-                                                icon: "✨",
+                                                icon: "✅",
                                                 title: "Keunggulan Baru",
                                                 desc: "Deskripsi singkat keunggulan Anda.",
                                               },
@@ -2020,7 +2019,7 @@ export default function WebsiteBuilder({
               <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
               <span className="ml-2 truncate font-mono">{previewDisplayDomain}</span>
               <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded bg-white px-2 py-0.5 text-[10px] font-bold text-slate-600">
-                <Sparkles className="h-3 w-3 text-blue-600" /> Klik blok untuk edit
+                <Eye className="h-3 w-3 text-blue-600" /> Klik blok untuk edit
               </span>
             </div>
             <div ref={previewScrollRef} className="max-h-[calc(100dvh-132px)] overflow-y-auto">
@@ -2180,7 +2179,7 @@ export default function WebsiteBuilder({
                         onClick={() => applyTemplate(tpl)}
                         className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 py-2 text-xs font-extrabold text-white transition group-hover:bg-indigo-600"
                       >
-                        <Sparkles className="h-3.5 w-3.5" /> Pakai Template Ini
+                        Pakai Template Ini
                       </button>
                     </div>
                   </div>

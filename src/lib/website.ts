@@ -180,7 +180,7 @@ export const BLOCK_META: Record<
   WebsiteBlockType,
   { label: string; desc: string; emoji: string }
 > = {
-  hero: { label: "Hero Banner", desc: "Header utama dengan judul, gambar & 2 tombol aksi", emoji: "✨" },
+  hero: { label: "Hero Banner", desc: "Header utama dengan judul, gambar & 2 tombol aksi", emoji: "🏠" },
   about: { label: "Tentang Kami", desc: "Cerita, visi & profil usaha dengan foto samping", emoji: "🏪" },
   features: { label: "Keunggulan / Layanan", desc: "Grid poin keunggulan, fasilitas, atau paket jasa", emoji: "⭐" },
   catalog: { label: "Katalog & Pesan", desc: "Daftar menu/produk/tarif + keranjang QRIS / WA", emoji: "🛍️" },
@@ -878,7 +878,7 @@ export function buildTemplateConfig(
           {
             ...createNewBlock("hero"),
             layout: "split",
-            badge: "✨ Beauty, Hair, Nail & Wellness",
+            badge: "🌸 Beauty, Hair, Nail & Wellness",
             title: name,
             subtitle:
               tagline ||
@@ -1190,7 +1190,7 @@ export function buildTemplateConfig(
             title: "Kenapa Belanja di Toko Kami?",
             subtitle: "Jaminan produk asli dan pelayanan cepat untuk Anda.",
             items: [
-              { icon: "✨", title: "100% Produk Berkualitas", desc: "Setiap produk melewati pengecekan kualitas sebelum sampai ke tangan Anda." },
+              { icon: "✅", title: "100% Produk Berkualitas", desc: "Setiap produk melewati pengecekan kualitas sebelum sampai ke tangan Anda." },
               { icon: "🚚", title: "Pengiriman Cepat & Aman", desc: "Melayani ambil di toko, kurir instan dalam kota, maupun ekspedisi luar kota." },
               { icon: "💳", title: "Pembayaran Lengkap", desc: "Bayar praktis pakai QRIS, transfer bank, atau tunai di kasir." },
             ],
