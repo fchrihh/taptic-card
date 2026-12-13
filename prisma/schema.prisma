@@ -135,6 +135,7 @@ model Card {
   orders         Order[]
   shifts         PosShift[]
   loyaltyMembers LoyaltyMember[]
+  subscriptions  SubscriptionPayment[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -250,4 +251,26 @@ model LoyaltyMember {
 
   @@unique([cardId, phone])
   @@index([cardId, updatedAt])
+}
+
+model SubscriptionPayment {
+  id              String    @id @default(cuid())
+  orderId         String    @unique @db.VarChar(80)
+  cardId          String
+  card            Card      @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  userId          String
+  targetPlan      String    @db.VarChar(20) // "PRO" | "BUSINESS"
+  billingCycle    String    @db.VarChar(20) // "MONTHLY" | "YEARLY"
+  durationDays    Int       @default(30)
+  amount          Int
+  status          String    @default("PENDING") @db.VarChar(20) // "PENDING" | "PAID" | "EXPIRED" | "FAILED"
+  snapToken       String    @default("") @db.VarChar(200)
+  snapRedirectUrl String    @default("") @db.VarChar(500)
+  paymentType     String    @default("") @db.VarChar(50)
+  paidAt          DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([cardId, createdAt])
+  @@index([status])
 }

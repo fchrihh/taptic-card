@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -42,6 +42,7 @@ import { useConfirmDialog } from "./ConfirmModal";
 import SocialIcon from "./SocialIcon";
 import OwnerOrdersTab from "./OwnerOrdersTab";
 import PosLoyaltyTab from "./pos/PosLoyaltyTab";
+import UpgradePlanModal from "./UpgradePlanModal";
 import { isValidQrisPayload } from "@/lib/qris";
 import {
   buildUpgradeWhatsAppUrl,
@@ -177,11 +178,13 @@ export default function OwnerDashboard({
   userName,
   userRole,
   justActivatedSlug,
+  initialSubOrderId,
 }: {
   initialCards: OwnerCardData[];
   userName: string;
   userRole: string;
   justActivatedSlug?: string;
+  initialSubOrderId?: string;
 }) {
   const router = useRouter();
   const { askConfirm, confirmModalElement } = useConfirmDialog();
@@ -200,7 +203,47 @@ export default function OwnerDashboard({
   const [showQr, setShowQr] = useState(false);
   const [tableQrNumber, setTableQrNumber] = useState<number | null>(null);
   const [wifiQrItem, setWifiQrItem] = useState<WifiNetworkItem | null>(null);
+  const [upgradeModalTarget, setUpgradeModalTarget] = useState<"PRO" | "BUSINESS" | null>(null);
   const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
+
+  // Auto-sync Midtrans payment if redirected back with ?sub_order=...
+  useEffect(() => {
+    if (!initialSubOrderId || initialCards.length === 0) return;
+    let active = true;
+    const cardId = initialCards[defaultIdx]?.id || initialCards[0]?.id;
+    if (!cardId) return;
+    fetch(`/api/owner/cards/${cardId}/subscription?syncOrderId=${encodeURIComponent(initialSubOrderId)}`, {
+      cache: "no-store",
+    })
+      .then((res) => res.json().catch(() => ({})))
+      .then((data) => {
+        if (!active) return;
+        if (data?.card?.plan) {
+          setCards((prev) =>
+            prev.map((c) =>
+              c.id === cardId
+                ? {
+                    ...c,
+                    plan: data.card.plan,
+                    planExpiresAt: data.card.planExpiresAt ?? null,
+                  }
+                : c
+            )
+          );
+          if (data.syncedStatus === "PAID") {
+            setToast(`Pembayaran berhasil! Paket TapTic ${data.card.plan} Anda sudah aktif otomatis.`);
+            setTimeout(() => setToast(""), 5000);
+          } else {
+            setUpgradeModalTarget(data.card.plan === "PRO" ? "BUSINESS" : "PRO");
+          }
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialSubOrderId]);
   const [qrisDecodeMsg, setQrisDecodeMsg] = useState("");
   const [placeQuery, setPlaceQuery] = useState("");
   const [placeSearching, setPlaceSearching] = useState(false);
@@ -768,14 +811,13 @@ export default function OwnerDashboard({
               <span className="text-slate-500">
                 Total Tap: <strong className="text-slate-900">{current.viewsCount}</strong>
               </span>
-              <a
-                href={upgradeWaUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
+                type="button"
+                onClick={() => setUpgradeModalTarget("PRO")}
                 className="inline-flex items-center gap-1 font-bold text-amber-700 hover:underline"
               >
                 <Lock className="h-3 w-3" /> Buka Statistik Lengkap (PRO)
-              </a>
+              </button>
             </div>
           )}
         </div>
@@ -904,10 +946,9 @@ export default function OwnerDashboard({
           </div>
 
           {(!isBiz || remainingDays !== null) && (
-            <a
-              href={isPro ? upgradeBizWaUrl : upgradeWaUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              type="button"
+              onClick={() => setUpgradeModalTarget(isPro ? "BUSINESS" : "PRO")}
               className={`inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold shadow-2xs transition sm:w-auto sm:py-2.5 ${
                 isBiz
                   ? "border border-indigo-300 bg-white text-indigo-900 hover:bg-indigo-50"
@@ -918,7 +959,7 @@ export default function OwnerDashboard({
             >
               <Crown className="h-3.5 w-3.5" />
               {isBiz ? "Perpanjang BUSINESS" : isPro ? "Upgrade ke BUSINESS" : "Upgrade ke PRO"}
-            </a>
+            </button>
           )}
         </div>
 
@@ -1698,14 +1739,13 @@ export default function OwnerDashboard({
                           )}
                         </div>
                         {!isBiz && (
-                          <a
-                            href={upgradeBizWaUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                          <button
+                            type="button"
+                            onClick={() => setUpgradeModalTarget("BUSINESS")}
                             className="text-[11px] font-bold text-indigo-700 underline"
                           >
                             Upgrade ke BUSINESS
-                          </a>
+                          </button>
                         )}
                       </div>
                       <p className="text-[11px] text-indigo-900/80">
@@ -1903,14 +1943,13 @@ export default function OwnerDashboard({
                           Pembayaran QRIS &amp; Rekening Toko tersedia mulai paket{" "}
                           <strong>TapTic PRO</strong>.
                         </span>
-                        <a
-                          href={upgradeWaUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                        <button
+                          type="button"
+                          onClick={() => setUpgradeModalTarget("PRO")}
                           className="inline-flex items-center gap-1 font-bold text-amber-700 underline"
                         >
                           <Crown className="h-3.5 w-3.5" /> Upgrade ke PRO
-                        </a>
+                        </button>
                       </div>
                     ) : (
                       <>
@@ -2240,14 +2279,13 @@ export default function OwnerDashboard({
                           Paket BASIC dibatasi <strong>1 jaringan Wi-Fi (1 SSID)</strong>. Ingin
                           Multi Wi-Fi (Lantai 1, Lantai 2, Outdoor)?
                         </span>
-                        <a
-                          href={upgradeWaUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                        <button
+                          type="button"
+                          onClick={() => setUpgradeModalTarget("PRO")}
                           className="inline-flex items-center gap-1 font-bold text-amber-700 underline"
                         >
                           <Crown className="h-3.5 w-3.5" /> Upgrade ke PRO (hingga 10 SSID)
-                        </a>
+                        </button>
                       </div>
                     ) : null}
                   </div>
@@ -2519,14 +2557,13 @@ export default function OwnerDashboard({
                     <span>
                       Paket BASIC dibatasi maksimal <strong>{maxSocials} akun sosmed</strong>.
                     </span>
-                    <a
-                      href={upgradeWaUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <button
+                      type="button"
+                      onClick={() => setUpgradeModalTarget("PRO")}
                       className="inline-flex items-center gap-1 font-bold text-amber-700 underline"
                     >
                       <Crown className="h-3.5 w-3.5" /> Upgrade ke PRO (Unlimited)
-                    </a>
+                    </button>
                   </div>
                 )}
               </div>
@@ -3103,14 +3140,13 @@ export default function OwnerDashboard({
                   <span>
                     Paket BASIC dibatasi maksimal <strong>{maxProducts} item katalog</strong>.
                   </span>
-                  <a
-                    href={upgradeWaUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
+                    onClick={() => setUpgradeModalTarget("PRO")}
                     className="inline-flex items-center gap-1 font-bold text-amber-700 underline"
                   >
                     <Crown className="h-3.5 w-3.5" /> Upgrade ke PRO (Unlimited Katalog)
-                  </a>
+                  </button>
                 </div>
               )}
             </div>
@@ -3131,14 +3167,13 @@ export default function OwnerDashboard({
                     Beri stamp digital cukup pakai No. HP pelanggan, biarkan pelanggan cek progres
                     stamp di halaman kartu Anda, dan tukar hadiah langsung dari HP!
                   </p>
-                  <a
-                    href={upgradeWaUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
+                    onClick={() => setUpgradeModalTarget("PRO")}
                     className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-bold text-white hover:bg-amber-600"
                   >
-                    <Crown className="h-4 w-4" /> Upgrade ke TapTic PRO via WhatsApp
-                  </a>
+                    <Crown className="h-4 w-4" /> Upgrade ke TapTic PRO Sekarang
+                  </button>
                 </div>
               ) : (
                 <PosLoyaltyTab card={{ id: current.id }} active embedded />
@@ -3161,14 +3196,13 @@ export default function OwnerDashboard({
                     Terima pesanan langsung dari kartu meja, tampilkan QRIS Dinamis dengan nominal
                     otomatis, kelola Kasir POS, PIN Karyawan, Tutup Shift, dan Laporan Laba Bersih.
                   </p>
-                  <a
-                    href={upgradeBizWaUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
+                    onClick={() => setUpgradeModalTarget("BUSINESS")}
                     className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-indigo-700"
                   >
-                    <Crown className="h-4 w-4" /> Upgrade ke TapTic BUSINESS via WhatsApp
-                  </a>
+                    <Crown className="h-4 w-4" /> Upgrade ke TapTic BUSINESS Sekarang
+                  </button>
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -3267,6 +3301,22 @@ export default function OwnerDashboard({
           subtitle="Scan pakai kamera HP Android/iPhone untuk langsung terhubung ke Wi-Fi ini"
           value={buildWifiQrPayload(wifiQrItem.ssid, wifiQrItem.password, wifiQrItem.security)}
           onClose={() => setWifiQrItem(null)}
+        />
+      )}
+
+      {upgradeModalTarget && (
+        <UpgradePlanModal
+          cardId={current.id}
+          cardSlug={current.slug}
+          businessName={current.businessName}
+          currentPlan={effectivePlan}
+          defaultTarget={upgradeModalTarget}
+          onClose={() => setUpgradeModalTarget(null)}
+          onPlanActivated={(plan, planExpiresAt) => {
+            updateCurrent({ plan, planExpiresAt });
+            setToast(`Paket TapTic ${plan} berhasil diaktifkan otomatis!`);
+            setTimeout(() => setToast(""), 5000);
+          }}
         />
       )}
 

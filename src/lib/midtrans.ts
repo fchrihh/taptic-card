@@ -1,0 +1,268 @@
+import crypto from "crypto";
+import { prisma } from "@/lib/prisma";
+
+export type SubTargetPlan = "PRO" | "BUSINESS";
+export type SubBillingCycle = "MONTHLY" | "YEARLY";
+
+export interface SubscriptionSku {
+  targetPlan: SubTargetPlan;
+  billingCycle: SubBillingCycle;
+  durationDays: number;
+  amount: number;
+  label: string;
+}
+
+export const SUBSCRIPTION_SKUS: Record<`${SubTargetPlan}_${SubBillingCycle}`, SubscriptionSku> = {
+  PRO_MONTHLY: {
+    targetPlan: "PRO",
+    billingCycle: "MONTHLY",
+    durationDays: 30,
+    amount: 49_000,
+    label: "TapTic PRO (1 Bulan / 30 Hari)",
+  },
+  PRO_YEARLY: {
+    targetPlan: "PRO",
+    billingCycle: "YEARLY",
+    durationDays: 365,
+    amount: 499_000,
+    label: "TapTic PRO (1 Tahun / 365 Hari)",
+  },
+  BUSINESS_MONTHLY: {
+    targetPlan: "BUSINESS",
+    billingCycle: "MONTHLY",
+    durationDays: 30,
+    amount: 99_000,
+    label: "TapTic BUSINESS (1 Bulan / 30 Hari)",
+  },
+  BUSINESS_YEARLY: {
+    targetPlan: "BUSINESS",
+    billingCycle: "YEARLY",
+    durationDays: 365,
+    amount: 999_000,
+    label: "TapTic BUSINESS (1 Tahun / 365 Hari)",
+  },
+};
+
+export function getMidtransConfig() {
+  const serverKey = (process.env.MIDTRANS_SERVER_KEY || "").trim();
+  const clientKey = (process.env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY || "").trim();
+  const isProduction = (process.env.MIDTRANS_IS_PRODUCTION || "false").trim().toLowerCase() === "true";
+
+  const snapBaseUrl = isProduction
+    ? "https://app.midtrans.com/snap/v1/transactions"
+    : "https://app.sandbox.midtrans.com/snap/v1/transactions";
+
+  const coreBaseUrl = isProduction
+    ? "https://api.midtrans.com/v2"
+    : "https://api.sandbox.midtrans.com/v2";
+
+  return {
+    serverKey,
+    clientKey,
+    isProduction,
+    snapBaseUrl,
+    coreBaseUrl,
+    configured: Boolean(serverKey && clientKey),
+  };
+}
+
+export function isMidtransConfigured(): boolean {
+  return getMidtransConfig().configured;
+}
+
+export function verifyMidtransSignature(opts: {
+  orderId: string;
+  statusCode: string;
+  grossAmount: string;
+  signatureKey: string;
+}): boolean {
+  const { serverKey } = getMidtransConfig();
+  if (!serverKey || !opts.signatureKey) return false;
+  const payload = `${opts.orderId}${opts.statusCode}${opts.grossAmount}${serverKey}`;
+  const expected = crypto.createHash("sha512").update(payload).digest("hex");
+  try {
+    return crypto.timingSafeEqual(
+      Buffer.from(expected, "utf8"),
+      Buffer.from(opts.signatureKey.trim().toLowerCase(), "utf8")
+    );
+  } catch {
+    return false;
+  }
+}
+
+export async function createSnapTransaction(opts: {
+  orderId: string;
+  amount: number;
+  itemName: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone?: string;
+  finishUrl?: string;
+}): Promise<{ token: string; redirectUrl: string }> {
+  const cfg = getMidtransConfig();
+  if (!cfg.configured) {
+    throw new Error("Midtrans belum dikonfigurasi di server");
+  }
+
+  const authHeader = "Basic " + Buffer.from(`${cfg.serverKey}:`).toString("base64");
+  const body = {
+    transaction_details: {
+      order_id: opts.orderId,
+      gross_amount: opts.amount,
+    },
+    item_details: [
+      {
+        id: opts.orderId.slice(0, 40),
+        price: opts.amount,
+        quantity: 1,
+        name: opts.itemName.slice(0, 50),
+      },
+    ],
+    customer_details: {
+      first_name: (opts.customerName || "Owner TapTic").slice(0, 50),
+      email: opts.customerEmail || undefined,
+      phone: opts.customerPhone || undefined,
+    },
+    ...(opts.finishUrl
+      ? {
+          callbacks: {
+            finish: opts.finishUrl,
+          },
+        }
+      : {}),
+  };
+
+  const res = await fetch(cfg.snapBaseUrl, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      Authorization: authHeader,
+    },
+    body: JSON.stringify(body),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.token) {
+    const msg =
+      (Array.isArray(data.error_messages) && data.error_messages.join(", ")) ||
+      data.status_message ||
+      "Gagal membuat transaksi Midtrans";
+    throw new Error(msg);
+  }
+
+  return {
+    token: String(data.token),
+    redirectUrl: String(data.redirect_url || ""),
+  };
+}
+
+export async function fetchMidtransTransactionStatus(orderId: string): Promise<{
+  transactionStatus: string;
+  fraudStatus: string;
+  paymentType: string;
+} | null> {
+  const cfg = getMidtransConfig();
+  if (!cfg.serverKey) return null;
+
+  const authHeader = "Basic " + Buffer.from(`${cfg.serverKey}:`).toString("base64");
+  try {
+    const res = await fetch(`${cfg.coreBaseUrl}/${encodeURIComponent(orderId)}/status`, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: authHeader,
+      },
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    if (!data || !data.transaction_status) return null;
+    return {
+      transactionStatus: String(data.transaction_status),
+      fraudStatus: String(data.fraud_status || ""),
+      paymentType: String(data.payment_type || ""),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function isMidtransPaidStatus(transactionStatus: string, fraudStatus = ""): boolean {
+  if (transactionStatus === "settlement") return true;
+  if (transactionStatus === "capture" && fraudStatus !== "challenge" && fraudStatus !== "deny") {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Idempotently marks a SubscriptionPayment as PAID and upgrades/extends the Card's plan.
+ * Safe to call from both Midtrans Webhook and client-side status sync.
+ */
+export async function activateSubscriptionFromPayment(
+  orderId: string,
+  paymentType = ""
+): Promise<{
+  activated: boolean;
+  plan?: string;
+  planExpiresAt?: Date | null;
+}> {
+  return prisma.$transaction(async (tx) => {
+    const payment = await tx.subscriptionPayment.findUnique({
+      where: { orderId },
+      include: {
+        card: {
+          select: { id: true, plan: true, planExpiresAt: true },
+        },
+      },
+    });
+
+    if (!payment || !payment.card) {
+      return { activated: false };
+    }
+
+    // Already processed — idempotent no-op!
+    if (payment.status === "PAID") {
+      return {
+        activated: true,
+        plan: payment.card.plan,
+        planExpiresAt: payment.card.planExpiresAt,
+      };
+    }
+
+    const nowMs = Date.now();
+    const isSamePlanActive =
+      payment.card.plan === payment.targetPlan &&
+      payment.card.planExpiresAt &&
+      payment.card.planExpiresAt.getTime() > nowMs;
+
+    const baseMs = isSamePlanActive ? payment.card.planExpiresAt!.getTime() : nowMs;
+    const nextExpiresAt = new Date(baseMs + payment.durationDays * 24 * 60 * 60 * 1000);
+
+    await tx.subscriptionPayment.update({
+      where: { id: payment.id },
+      data: {
+        status: "PAID",
+        paymentType: paymentType || payment.paymentType,
+        paidAt: new Date(),
+      },
+    });
+
+    const updatedCard = await tx.card.update({
+      where: { id: payment.cardId },
+      data: {
+        plan: payment.targetPlan,
+        planExpiresAt: nextExpiresAt,
+        proReminderSentAt: null,
+      },
+      select: { plan: true, planExpiresAt: true },
+    });
+
+    return {
+      activated: true,
+      plan: updatedCard.plan,
+      planExpiresAt: updatedCard.planExpiresAt,
+    };
+  });
+}

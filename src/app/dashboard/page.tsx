@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ activated?: string }>;
+  searchParams: Promise<{ activated?: string; sub_order?: string }>;
 }) {
   const session = await getSession();
   if (!session) {
@@ -157,6 +157,7 @@ export default async function DashboardPage({
       userName={session.name}
       userRole={session.role}
       justActivatedSlug={params.activated}
+      initialSubOrderId={params.sub_order}
     />
   );
 }
