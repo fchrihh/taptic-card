@@ -7,6 +7,7 @@ import { enforceRateLimit } from "@/lib/rate-limit";
 const resetSchema = z
   .object({
     slug: z.string().min(1, "Kode kartu wajib diisi"),
+    email: z.string().trim().email("Email akun terdaftar wajib diisi"),
     activationCode: z.string().min(4, "PIN aktivasi wajib diisi"),
     newPassword: z.string().min(6, "Password baru minimal 6 karakter"),
     confirmPassword: z.string().min(1, "Konfirmasi password wajib diisi"),
@@ -34,21 +35,36 @@ export async function POST(request: Request) {
       );
     }
 
-    const { slug, activationCode, newPassword } = parsed.data;
+    const { slug, email, activationCode, newPassword } = parsed.data;
 
     const card = await prisma.card.findUnique({
       where: { slug: slug.trim() },
       include: {
         owner: {
-          select: { id: true, email: true, username: true, name: true },
+          select: { id: true, email: true, role: true, name: true },
         },
       },
     });
 
     if (!card || !card.owner) {
       return NextResponse.json(
-        { error: "Kartu tidak ditemukan atau belum pernah diaktivasi" },
-        { status: 404 }
+        { error: "Data verifikasi tidak cocok. Periksa kode kartu, email, dan PIN aktivasi Anda." },
+        { status: 400 }
+      );
+    }
+
+    // Never allow PIN-based reset for ADMIN accounts
+    if (card.owner.role === "ADMIN") {
+      return NextResponse.json(
+        { error: "Reset password akun Admin tidak dapat dilakukan lewat formulir ini." },
+        { status: 403 }
+      );
+    }
+
+    if (card.owner.email.trim().toLowerCase() !== email.trim().toLowerCase()) {
+      return NextResponse.json(
+        { error: "Data verifikasi tidak cocok. Periksa kode kartu, email, dan PIN aktivasi Anda." },
+        { status: 400 }
       );
     }
 
@@ -56,7 +72,7 @@ export async function POST(request: Request) {
     const cleanCardPin = card.activationCode.replace(/\s+/g, "").toUpperCase();
     if (cleanInputPin !== cleanCardPin) {
       return NextResponse.json(
-        { error: "PIN Aktivasi tidak cocok. Periksa stiker kemasan atau hubungi Admin." },
+        { error: "Data verifikasi tidak cocok. Periksa kode kartu, email, dan PIN aktivasi Anda." },
         { status: 400 }
       );
     }
@@ -71,8 +87,6 @@ export async function POST(request: Request) {
       ok: true,
       account: {
         name: card.owner.name,
-        email: card.owner.email,
-        username: card.owner.username,
       },
     });
   } catch (error) {

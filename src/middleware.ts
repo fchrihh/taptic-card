@@ -6,7 +6,13 @@ const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 90; // 90 days
 const REFRESH_AFTER_SECONDS = 60 * 60 * 24; // Refresh token once per day on activity
 
 function getJwtSecret() {
-  const secret = process.env.JWT_SECRET || "dev-secret-change-me";
+  const secret = process.env.JWT_SECRET?.trim();
+  if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("JWT_SECRET wajib dikonfigurasi di environment production.");
+    }
+    return new TextEncoder().encode("dev-secret-change-me");
+  }
   return new TextEncoder().encode(secret);
 }
 
@@ -123,6 +129,8 @@ export async function middleware(request: NextRequest) {
         pathname.startsWith("/admin") ||
         pathname.startsWith("/profile") ||
         pathname.startsWith("/pos") ||
+        pathname.startsWith("/kds") ||
+        pathname.startsWith("/queue") ||
         pathname.startsWith("/builder")
       ) {
         const proto = detectHttps(request) ? "https" : "http";

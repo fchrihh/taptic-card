@@ -37,7 +37,11 @@ export async function PATCH(
   const orders = await prisma.order.findMany({
     where: {
       cardId: id,
-      createdAt: { gte: shift.openedAt },
+      status: { notIn: ["PENDING_PAYMENT", "CANCELLED"] },
+      OR: [
+        { paidAt: { gte: shift.openedAt } },
+        { paidAt: null, createdAt: { gte: shift.openedAt } },
+      ],
     },
     include: { items: true },
   });
@@ -67,8 +71,8 @@ export async function PATCH(
   const variance = closingCash - expectedCash;
   const closedAt = new Date();
 
-  const closedShift = await prisma.posShift.update({
-    where: { id: shift.id },
+  const claimed = await prisma.posShift.updateMany({
+    where: { id: shift.id, status: "OPEN" },
     data: {
       closingCash,
       expectedCash,
@@ -83,6 +87,15 @@ export async function PATCH(
       closedAt,
     },
   });
+
+  if (claimed.count === 0) {
+    return NextResponse.json({ error: "Shift ini sudah ditutup sebelumnya" }, { status: 409 });
+  }
+
+  const closedShift = await prisma.posShift.findUnique({ where: { id: shift.id } });
+  if (!closedShift) {
+    return NextResponse.json({ error: "Shift tidak ditemukan" }, { status: 404 });
+  }
 
   // Automatically email the Shift Closing Report to the card's Owner email (non-blocking)
   if (card.ownerId) {

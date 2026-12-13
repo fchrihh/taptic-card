@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
-import { getPosStaffSession } from "@/lib/pos-auth";
+import { requirePosAccess } from "@/lib/pos-auth";
 import { awardLoyaltyStampIfEligible } from "@/lib/loyalty";
 
 const patchSchema = z
@@ -12,7 +11,7 @@ const patchSchema = z
       .optional(),
     paymentMethod: z.enum(["CASH", "QRIS", "TRANSFER", "CARD"]).optional(),
     cashReceived: z.number().int().min(0).max(1_000_000_000).optional(),
-    notes: z.string().max(400).optional(),
+    notes: z.string().max(300).optional(),
   })
   .refine((d) => d.status || d.paymentMethod || d.cashReceived !== undefined || d.notes !== undefined, {
     message: "Tidak ada perubahan",
@@ -25,16 +24,8 @@ export async function PATCH(
   context: { params: Promise<{ id: string; orderId: string }> }
 ) {
   const { id, orderId } = await context.params;
-  const session = await getSession();
-  const card = await prisma.card.findUnique({ where: { id }, select: { ownerId: true, posPin: true } });
-  if (!card) {
-    return NextResponse.json({ error: "Kartu tidak ditemukan" }, { status: 404 });
-  }
-  const isOwner = Boolean(session && (card.ownerId === session.userId || session.role === "ADMIN"));
-  const staff = !isOwner && card.posPin.trim() ? await getPosStaffSession(id) : null;
-  if (!isOwner && !staff) {
-    return NextResponse.json({ error: "Silakan login terlebih dahulu" }, { status: 401 });
-  }
+  const auth = await requirePosAccess(id);
+  if (!auth.ok) return auth.response;
 
   const parsed = patchSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
@@ -63,7 +54,7 @@ export async function PATCH(
     notes?: string;
   } = {};
 
-  if (notes !== undefined) data.notes = notes.trim();
+  if (notes !== undefined) data.notes = notes.trim().slice(0, 300);
 
   let totalAmount = existing.totalAmount;
 
@@ -99,13 +90,25 @@ export async function PATCH(
     }
   }
 
+  let justMarkedPaid = false;
+  if (status && !alreadyPaid && PAID_STATUSES.has(status)) {
+    const claimedPaid = await prisma.order.updateMany({
+      where: { id: orderId, paidAt: null },
+      data: { paidAt: new Date() },
+    });
+    justMarkedPaid = claimedPaid.count > 0;
+  }
+
   const updated = await prisma.order.update({
     where: { id: orderId },
-    data,
+    data: {
+      ...data,
+      paidAt: undefined,
+    },
     include: { items: true },
   });
 
-  if (!alreadyPaid && data.paidAt && updated.customerPhone) {
+  if (justMarkedPaid && updated.customerPhone) {
     awardLoyaltyStampIfEligible({
       cardId: id,
       phone: updated.customerPhone,

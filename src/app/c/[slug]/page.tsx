@@ -8,6 +8,7 @@ import { isCardBusiness, isCardPro, PLAN_LIMITS } from "@/lib/plans";
 import { isValidQrisPayload } from "@/lib/qris";
 import { parseVariants } from "@/lib/variants";
 import { parseWifiNetworks } from "@/lib/wifi";
+import { safeJsonLdStringify, sanitizeHttpUrl } from "@/lib/security";
 import CardActivationForm from "@/components/CardActivationForm";
 import PublicCardView, { PublicCardData } from "@/components/PublicCardView";
 
@@ -163,8 +164,9 @@ export default async function CardSlugPage({
   const isPro = isCardPro(card);
   const isBiz = isCardBusiness(card);
 
-  // PRO Feature: Direct 1-Tap Redirect straight to Google Review
-  if (isPro && card.directReviewMode && card.googleReviewUrl.trim()) {
+  // PRO Feature: Direct 1-Tap Redirect straight to Google Review (only safe http/https URLs)
+  const safeRedirectUrl = sanitizeHttpUrl(card.googleReviewUrl);
+  if (isPro && card.directReviewMode && safeRedirectUrl) {
     await prisma.card
       .update({
         where: { id: card.id },
@@ -174,7 +176,7 @@ export default async function CardSlugPage({
         },
       })
       .catch(() => {});
-    redirect(card.googleReviewUrl.trim());
+    redirect(safeRedirectUrl);
   }
 
   const publicData: PublicCardData = {
@@ -280,7 +282,7 @@ export default async function CardSlugPage({
       {jsonLd && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(jsonLd) }}
         />
       )}
       <PublicCardView card={publicData} />

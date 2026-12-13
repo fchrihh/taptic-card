@@ -1,16 +1,33 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { generateDynamicQris } from "@/lib/qris";
+import { enforceRateLimit } from "@/lib/rate-limit";
+import { maskPhone } from "@/lib/security";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ code: string }> }
 ) {
+  const limited = enforceRateLimit(request, "public-order-lookup", {
+    limit: 60,
+    windowMs: 5 * 60 * 1000,
+    message: "Terlalu banyak permintaan cek pesanan. Coba lagi sebentar lagi.",
+  });
+  if (limited) return limited;
+
   const { code } = await context.params;
   const order = await prisma.order.findUnique({
     where: { orderCode: code.trim().toUpperCase() },
     include: {
-      items: true,
+      items: {
+        select: {
+          id: true,
+          productName: true,
+          price: true,
+          quantity: true,
+          subtotal: true,
+        },
+      },
       card: {
         select: {
           slug: true,
@@ -44,7 +61,7 @@ export async function GET(
       orderCode: order.orderCode,
       orderType: order.orderType,
       customerName: order.customerName,
-      customerPhone: order.customerPhone,
+      customerPhone: maskPhone(order.customerPhone),
       tableNumber: order.tableNumber,
       notes: order.notes,
       paymentMethod: order.paymentMethod,

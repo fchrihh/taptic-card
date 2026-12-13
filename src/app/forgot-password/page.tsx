@@ -14,6 +14,7 @@ import {
 
 export default function ForgotPasswordPage() {
   const [slug, setSlug] = useState("");
+  const [email, setEmail] = useState("");
   const [activationCode, setActivationCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -22,8 +23,6 @@ export default function ForgotPasswordPage() {
   const [error, setError] = useState("");
   const [result, setResult] = useState<{
     name: string;
-    email: string;
-    username: string | null;
   } | null>(null);
 
   const adminWa = (process.env.NEXT_PUBLIC_ADMIN_WHATSAPP || "6281234567890").replace(/\D/g, "");
@@ -42,6 +41,7 @@ export default function ForgotPasswordPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           slug: slug.trim().replace(/^.*\/c\//, ""),
+          email: email.trim(),
           activationCode: activationCode.trim(),
           newPassword,
           confirmPassword,
@@ -95,22 +95,9 @@ export default function ForgotPasswordPage() {
                   Password Berhasil Direset!
                 </div>
                 <p className="mt-2 text-xs text-emerald-800">
-                  Berikut data akun Anda untuk masuk kembali:
+                  Password untuk akun <strong>{result.name}</strong> telah diperbarui. Silakan login
+                  menggunakan email terdaftar dan password baru Anda.
                 </p>
-                <div className="mt-2.5 space-y-1 rounded-lg bg-white/80 p-3 font-mono text-xs text-slate-800">
-                  <div>
-                    <span className="text-slate-500">Nama:</span> {result.name}
-                  </div>
-                  <div>
-                    <span className="text-slate-500">Email:</span> <strong>{result.email}</strong>
-                  </div>
-                  {result.username && (
-                    <div>
-                      <span className="text-slate-500">Username:</span>{" "}
-                      <strong>{result.username}</strong>
-                    </div>
-                  )}
-                </div>
               </div>
 
               <Link
@@ -140,6 +127,20 @@ export default function ForgotPasswordPage() {
                     onChange={(e) => setSlug(e.target.value)}
                     placeholder="Contoh: x7k9m2p4"
                     className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 font-mono text-sm outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Email Akun Terdaftar
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="email@usahaanda.com"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
                   />
                 </div>
 
@@ -207,7 +208,7 @@ export default function ForgotPasswordPage() {
                   ) : (
                     <KeyRound className="h-4 w-4" />
                   )}
-                  {loading ? "Memproses..." : "Reset Password & Lihat Akun"}
+                  {loading ? "Memproses..." : "Reset Password Sekarang"}
                 </button>
               </form>
 

@@ -40,7 +40,10 @@ export async function GET(
     if (targetPayment && targetPayment.status === "PENDING") {
       const mtStatus = await fetchMidtransTransactionStatus(syncOrderId);
       if (mtStatus) {
-        if (isMidtransPaidStatus(mtStatus.transactionStatus, mtStatus.fraudStatus)) {
+        if (
+          isMidtransPaidStatus(mtStatus.transactionStatus, mtStatus.fraudStatus) &&
+          mtStatus.grossAmount === targetPayment.amount
+        ) {
           const res = await activateSubscriptionFromPayment(syncOrderId, mtStatus.paymentType);
           if (res.activated) {
             syncedStatus = "PAID";

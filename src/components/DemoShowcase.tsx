@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Globe, MessageCircle, Smartphone, Sparkles } from "lucide-react";
+import { ArrowLeft, Eye, Globe, MessageCircle, Smartphone } from "lucide-react";
 import PublicCardView, { type PublicCardData } from "@/components/PublicCardView";
 import WebsiteRenderer from "@/components/website/WebsiteRenderer";
 import { buildTemplateConfig } from "@/lib/website";
@@ -181,7 +181,7 @@ export default function DemoShowcase({ waOrderUrl }: { waOrderUrl: string }) {
               <ArrowLeft className="h-3.5 w-3.5" /> Beranda
             </Link>
             <span className="hidden items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-extrabold text-indigo-700 md:inline-flex">
-              <Sparkles className="h-3 w-3" /> Mode Demo Interaktif
+              <Eye className="h-3 w-3" /> Mode Demo Interaktif
             </span>
           </div>
 

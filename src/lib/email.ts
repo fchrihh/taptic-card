@@ -291,13 +291,13 @@ export async function sendReceiptEmail(
 
   // For Resend (verified @taptic.my.id domain), automatically send from <subdomain>@taptic.my.id!
   const resendFromAddress = cleanSub ? `${cleanSub}@${rootDomain}` : defaultFrom;
-  const displayName = data.businessName?.trim() || "TapTic";
+  const displayName = (data.businessName?.trim() || "TapTic").replace(/["\\\r\n<>]/g, "").trim() || "TapTic";
   const resendFromHeader = resendFromAddress.includes("<")
     ? resendFromAddress
-    : `${displayName} <${resendFromAddress}>`;
+    : `"${displayName}" <${resendFromAddress}>`;
   const smtpFromHeader = defaultFrom.includes("<")
     ? defaultFrom
-    : `${displayName} <${defaultFrom}>`;
+    : `"${displayName}" <${defaultFrom}>`;
 
   const replyTo = data.replyTo && isValidEmail(data.replyTo) ? data.replyTo.trim().toLowerCase() : undefined;
   const baseSubject = `Struk Pesanan ${data.orderCode} — ${displayName}`;
@@ -321,6 +321,7 @@ export async function sendReceiptEmail(
           subject,
           html,
         }),
+        signal: AbortSignal.timeout(10_000),
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));

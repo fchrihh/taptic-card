@@ -6,7 +6,13 @@ export const SESSION_COOKIE_NAME = "taptic_session";
 export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 90; // 90 days
 
 function getSecret() {
-  const secret = process.env.JWT_SECRET || "dev-secret-change-me";
+  const secret = process.env.JWT_SECRET?.trim();
+  if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("JWT_SECRET wajib dikonfigurasi di environment production.");
+    }
+    return new TextEncoder().encode("dev-secret-change-me");
+  }
   return new TextEncoder().encode(secret);
 }
 

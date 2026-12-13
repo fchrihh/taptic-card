@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { isCardBusiness } from "@/lib/plans";
+import { isCardPro } from "@/lib/plans";
 
 /**
  * Normalize Indonesian phone numbers to digits-only starting with 0 (e.g. "08123456789").
@@ -35,7 +35,7 @@ export async function awardLoyaltyStampIfEligible(opts: {
         loyaltyMinOrder: true,
       },
     });
-    if (!card || !isCardBusiness(card) || !card.enableLoyalty) return false;
+    if (!card || !isCardPro(card) || !card.enableLoyalty) return false;
     if (card.loyaltyMinOrder > 0 && opts.orderTotal < card.loyaltyMinOrder) return false;
 
     const cleanName = (opts.name || "").trim().slice(0, 120);

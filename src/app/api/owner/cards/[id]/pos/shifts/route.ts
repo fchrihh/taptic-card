@@ -13,7 +13,8 @@ async function computeShiftStats(cardId: string, since: Date) {
   const orders = await prisma.order.findMany({
     where: {
       cardId,
-      createdAt: { gte: since },
+      status: { notIn: ["PENDING_PAYMENT", "CANCELLED"] },
+      OR: [{ paidAt: { gte: since } }, { paidAt: null, createdAt: { gte: since } }],
     },
     include: { items: true },
   });

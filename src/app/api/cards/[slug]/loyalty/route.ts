@@ -2,11 +2,19 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isCardPro } from "@/lib/plans";
 import { normalizeLoyaltyPhone } from "@/lib/loyalty";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 export async function GET(
   request: Request,
   context: { params: Promise<{ slug: string }> }
 ) {
+  const limited = enforceRateLimit(request, "public-loyalty-lookup", {
+    limit: 30,
+    windowMs: 5 * 60 * 1000,
+    message: "Terlalu banyak permintaan cek stamp. Coba lagi sebentar lagi.",
+  });
+  if (limited) return limited;
+
   const { slug } = await context.params;
   const { searchParams } = new URL(request.url);
   const rawPhone = (searchParams.get("phone") || "").trim();

@@ -56,6 +56,7 @@ export async function POST(request: Request) {
 
     // If merchant uses a custom Midtrans Server Key (Multi-Key), Midtrans signs webhooks
     // using the primary key. Instead of trusting the body, verify directly with Midtrans Status API.
+    let verifiedAmount = Math.round(Number(grossAmount));
     if (!validSig) {
       const liveStatus = await fetchMidtransTransactionStatus(orderId);
       if (!liveStatus) {
@@ -64,9 +65,14 @@ export async function POST(request: Request) {
       transactionStatus = liveStatus.transactionStatus || "";
       fraudStatus = liveStatus.fraudStatus || "";
       paymentType = liveStatus.paymentType || paymentType;
+      verifiedAmount = liveStatus.grossAmount;
     }
 
     if (isMidtransPaidStatus(transactionStatus, fraudStatus)) {
+      if (verifiedAmount !== payment.amount) {
+        console.error("Midtrans amount mismatch:", { orderId, verifiedAmount, expected: payment.amount });
+        return NextResponse.json({ error: "Amount mismatch" }, { status: 400 });
+      }
       await activateSubscriptionFromPayment(orderId, paymentType);
     } else if (["expire", "cancel", "deny"].includes(transactionStatus)) {
       if (payment.status === "PENDING") {

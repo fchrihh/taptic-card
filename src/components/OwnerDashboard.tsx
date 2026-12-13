@@ -24,7 +24,7 @@ import {
   User,
   Crown,
   Lock,
-  Sparkles,
+  Tag,
   Clock,
   Wallet,
   Link2,
@@ -195,6 +195,7 @@ export default function OwnerDashboard({
   const [selectedIdx, setSelectedIdx] = useState(defaultIdx);
   const [activeTab, setActiveTab] = useState<TabKey>("profile");
   const [saving, setSaving] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [toast, setToast] = useState<string>(
     justActivatedSlug ? "Kartu berhasil diaktifkan! Silakan lengkapi data usaha Anda." : ""
@@ -334,10 +335,21 @@ export default function OwnerDashboard({
     });
   }
 
+  useEffect(() => {
+    if (!isDirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [isDirty]);
+
   function updateCurrent(patch: Partial<OwnerCardData>) {
     setCards((prev) =>
       prev.map((card, idx) => (idx === selectedIdx ? { ...card, ...patch } : card))
     );
+    setIsDirty(true);
   }
 
   async function uploadImage(file: File): Promise<string | null> {
@@ -474,6 +486,7 @@ export default function OwnerDashboard({
         )
       );
       setToast("Perubahan berhasil disimpan! Kartu publik langsung terupdate.");
+      setIsDirty(false);
       setTimeout(() => setToast(""), 4000);
     } catch {
       setError("Gagal terhubung ke server");
@@ -537,16 +550,7 @@ export default function OwnerDashboard({
             </button>
           </div>
         </div>
-        {wifiQrItem && (
-        <QrModal
-          title={`QR Wi-Fi${wifiQrItem.label ? ` (${wifiQrItem.label})` : ""}: ${wifiQrItem.ssid}`}
-          subtitle="Scan pakai kamera HP Android/iPhone untuk langsung terhubung ke Wi-Fi ini"
-          value={buildWifiQrPayload(wifiQrItem.ssid, wifiQrItem.password, wifiQrItem.security)}
-          onClose={() => setWifiQrItem(null)}
-        />
-      )}
-
-      {confirmModalElement}
+        {confirmModalElement}
       </div>
     );
   }
@@ -555,8 +559,6 @@ export default function OwnerDashboard({
   const isPro = isCardPro(current);
   const isBiz = isCardBusiness(current);
   const remainingDays = getPlanRemainingDays(current.planExpiresAt);
-  const upgradeWaUrl = buildUpgradeWhatsAppUrl(current.slug, current.businessName, "PRO");
-  const upgradeBizWaUrl = buildUpgradeWhatsAppUrl(current.slug, current.businessName, "BUSINESS");
   const maxSocials = isPro ? PLAN_LIMITS.PRO.maxSocials : PLAN_LIMITS.BASIC.maxSocials;
   const maxProducts = isPro ? PLAN_LIMITS.PRO.maxProducts : PLAN_LIMITS.BASIC.maxProducts;
   const maxWifi = isPro ? PLAN_LIMITS.PRO.maxWifi : PLAN_LIMITS.BASIC.maxWifi;
@@ -572,7 +574,7 @@ export default function OwnerDashboard({
   }[] = [
     { key: "profile", label: "Profil & SEO", shortLabel: "Profil", icon: <Store className="h-4 w-4" /> },
     { key: "review", label: "Review", shortLabel: "Review", icon: <Star className="h-4 w-4" /> },
-    { key: "promo", label: "Promo & QRIS", shortLabel: "Promo", icon: <Sparkles className="h-4 w-4" /> },
+    { key: "promo", label: "Promo & QRIS", shortLabel: "Promo", icon: <Tag className="h-4 w-4" /> },
     { key: "wifi", label: "Wi-Fi", shortLabel: "Wi-Fi", icon: <Wifi className="h-4 w-4" /> },
     { key: "socials", label: "Sosmed & Kontak", shortLabel: "Sosmed", icon: <Share2 className="h-4 w-4" /> },
     { key: "catalog", label: "Katalog", shortLabel: "Katalog", icon: <ShoppingBag className="h-4 w-4" /> },
@@ -690,7 +692,10 @@ export default function OwnerDashboard({
                   </label>
                   <select
                     value={selectedIdx}
-                    onChange={(e) => setSelectedIdx(Number(e.target.value))}
+                    onChange={(e) => {
+                      setSelectedIdx(Number(e.target.value));
+                      setIsDirty(false);
+                    }}
                     className="w-full rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-sm font-bold text-slate-900 outline-none focus:border-blue-500"
                   >
                     {cards.map((c, idx) => (
@@ -699,6 +704,25 @@ export default function OwnerDashboard({
                       </option>
                     ))}
                   </select>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-slate-500">
+                    <span
+                      className={`rounded-full px-2 py-0.5 font-sans text-[10px] font-extrabold ${
+                        effectivePlan === "BUSINESS"
+                          ? "bg-indigo-100 text-indigo-800"
+                          : effectivePlan === "PRO"
+                          ? "bg-amber-100 text-amber-800"
+                          : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {effectivePlan}
+                    </span>
+                    <span>/c/{publicSlug}</span>
+                    {isPro && current.subdomain && (
+                      <span className="truncate text-indigo-600">
+                        • {current.subdomain}.taptic.my.id
+                      </span>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <>
@@ -1666,7 +1690,7 @@ export default function OwnerDashboard({
                     <div className="flex items-center justify-between gap-4">
                       <div>
                         <h2 className="flex items-center gap-1.5 text-base font-bold text-slate-900">
-                          <Sparkles className="h-4 w-4 text-amber-500" />
+                          <Tag className="h-4 w-4 text-amber-600" />
                           Banner Promo / Voucher Kasir
                         </h2>
                         <p className="text-xs text-slate-500">
@@ -2637,7 +2661,7 @@ export default function OwnerDashboard({
                     <div className="flex items-center justify-between gap-3">
                       <div>
                         <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                          <Sparkles className="h-3.5 w-3.5 text-amber-600" />
+                          <QrCode className="h-3.5 w-3.5 text-amber-600" />
                           Kode Unik Nominal QRIS (+Rp 1 s/d Rp 99)
                         </div>
                         <p className="text-[11px] text-slate-500">
@@ -3262,7 +3286,13 @@ export default function OwnerDashboard({
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200/90 bg-white/95 px-3 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-4px_20px_-6px_rgba(15,23,42,0.08)] backdrop-blur-md">
           <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 sm:px-3">
             <p className="hidden text-xs text-slate-500 sm:block">
-              Setiap perubahan langsung tampil di halaman kartu publik Anda.
+              {isDirty ? (
+                <span className="font-semibold text-amber-700">
+                  Ada perubahan yang belum disimpan — klik Simpan Perubahan sebelum keluar.
+                </span>
+              ) : (
+                "Setiap perubahan langsung tampil di halaman kartu publik Anda."
+              )}
             </p>
             <button
               type="button"

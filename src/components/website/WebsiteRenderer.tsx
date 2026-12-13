@@ -13,7 +13,7 @@ import {
   ExternalLink,
   ShoppingBag,
   Store,
-  Sparkles,
+  Tag,
   Clock,
   Wallet,
   X,
@@ -448,7 +448,7 @@ export default function WebsiteRenderer({
       {card.showPromo && (card.promoTitle || card.promoText) && (
         <div className="border-b border-amber-300 bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-2.5 text-center text-xs font-bold text-white">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-2">
-            <Sparkles className="h-3.5 w-3.5" />
+            <Tag className="h-3.5 w-3.5" />
             <span>{card.promoTitle}</span>
             {card.promoText && <span className="font-normal opacity-95">— {card.promoText}</span>}
             {card.promoCode && (
@@ -806,7 +806,7 @@ export default function WebsiteRenderer({
                           )}
                           {prod.isFeatured && (
                             <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-amber-400 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-950 shadow-xs">
-                              <Sparkles className="h-3 w-3" /> Favorit
+                              <Star className="h-3 w-3 fill-amber-950" /> Favorit
                             </span>
                           )}
                         </div>
@@ -826,7 +826,11 @@ export default function WebsiteRenderer({
                                 {prod.price > 0 ? formatRupiah(prod.price) : "Hubungi Kami"}
                               </span>
                               {prod.isAvailable && prod.stock !== 0 && (
-                                <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                                <span
+                                  className={`rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold ${
+                                    isDark ? "text-emerald-300" : "text-emerald-700"
+                                  }`}
+                                >
                                   {prod.stock === null || prod.stock === undefined
                                     ? "Stok Ready"
                                     : `Sisa ${prod.stock}`}
@@ -851,21 +855,23 @@ export default function WebsiteRenderer({
                                     : "Pilih Varian"}
                                 </button>
                               ) : (productQtyMap[prod.id] || 0) > 0 ? (
-                                <div className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-1.5 py-1 text-white">
+                                <div className="inline-flex items-center gap-1 rounded-lg bg-slate-900 p-0.5 text-white">
                                   <button
                                     type="button"
+                                    aria-label="Kurangi jumlah"
                                     onClick={() => addLine(prod.id, [], -1)}
-                                    className="rounded p-0.5 hover:bg-white/20"
+                                    className="flex h-7 w-7 items-center justify-center rounded hover:bg-white/20"
                                   >
                                     <Minus className="h-3.5 w-3.5" />
                                   </button>
-                                  <span className="min-w-4 text-center text-xs font-bold">
+                                  <span className="min-w-5 text-center text-xs font-bold">
                                     {productQtyMap[prod.id]}
                                   </span>
                                   <button
                                     type="button"
+                                    aria-label="Tambah jumlah"
                                     onClick={() => addLine(prod.id, [], 1)}
-                                    className="rounded p-0.5 hover:bg-white/20"
+                                    className="flex h-7 w-7 items-center justify-center rounded hover:bg-white/20"
                                   >
                                     <Plus className="h-3.5 w-3.5" />
                                   </button>
@@ -1594,10 +1600,29 @@ export default function WebsiteRenderer({
       {/* Gallery Lightbox */}
       {zoomImage && (
         <div
+          role="dialog"
+          aria-modal="true"
+          tabIndex={-1}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setZoomImage(null);
+          }}
           onClick={() => setZoomImage(null)}
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4"
         >
-          <img src={zoomImage} alt="Preview" className="max-h-[88vh] max-w-full rounded-2xl object-contain" />
+          <button
+            type="button"
+            aria-label="Tutup pratinjau gambar"
+            onClick={() => setZoomImage(null)}
+            className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-xs hover:bg-white/25"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <img
+            src={zoomImage}
+            alt="Preview"
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[88vh] max-w-full rounded-2xl object-contain"
+          />
         </div>
       )}
 
@@ -1618,11 +1643,12 @@ export default function WebsiteRenderer({
       {/* QRIS Image Modal */}
       {showQrisModal && card.qrisImageUrl && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-5 text-slate-900 shadow-xl">
+          <div className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-2xl bg-white p-5 text-slate-900 shadow-xl">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold">QRIS {card.businessName}</h3>
               <button
                 type="button"
+                aria-label="Tutup modal QRIS"
                 onClick={() => setShowQrisModal(false)}
                 className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
               >

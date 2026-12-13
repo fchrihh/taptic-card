@@ -175,9 +175,9 @@ export async function POST(
       orderCode = generateOrderCode();
     }
 
-    // Generate collision-free unique code (+Rp 1..99) for QRIS orders
+    // Generate collision-free unique code (+Rp 1..99) for QRIS orders (only when total > 0)
     let uniqueCode = 0;
-    if (parsed.data.paymentMethod === "QRIS" && card.enableUniqueCode) {
+    if (parsed.data.paymentMethod === "QRIS" && card.enableUniqueCode && totals.total > 0) {
       const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
       const recentPending = await prisma.order.findMany({
         where: {
@@ -207,49 +207,72 @@ export async function POST(
     const tableNumber = orderType === "DINE_IN" ? rawTable : "";
     const customerEmail = parsed.data.customerEmail.trim().toLowerCase();
 
-    const order = await prisma.$transaction(async (tx) => {
-      for (const [productId, qty] of stockUsage.entries()) {
-        const prod = productMap.get(productId);
-        if (!prod || prod.stock === null) continue;
-        const nextStock = Math.max(0, prod.stock - qty);
-        await tx.productItem.update({
-          where: { id: productId },
+    let order;
+    try {
+      order = await prisma.$transaction(async (tx) => {
+        for (const [productId, qty] of stockUsage.entries()) {
+          const prod = productMap.get(productId);
+          if (!prod || prod.stock === null) continue;
+          const dec = await tx.productItem.updateMany({
+            where: { id: productId, stock: { gte: qty } },
+            data: { stock: { decrement: qty } },
+          });
+          if (dec.count === 0) {
+            throw new Error(`STOK_HABIS:${prod.name}`);
+          }
+          await tx.productItem.updateMany({
+            where: { id: productId, stock: { lte: 0 } },
+            data: { isAvailable: false },
+          });
+        }
+
+        return tx.order.create({
           data: {
-            stock: nextStock,
-            ...(nextStock <= 0 ? { isAvailable: false } : {}),
+            orderCode,
+            cardId: card.id,
+            source: "ONLINE",
+            orderType,
+            customerName: parsed.data.customerName.trim(),
+            customerPhone: parsed.data.customerPhone.trim(),
+            customerEmail: isValidEmail(customerEmail) ? customerEmail : "",
+            tableNumber,
+            notes: parsed.data.notes.trim(),
+            promoCode: appliedPromoCode,
+            paymentMethod: parsed.data.paymentMethod,
+            uniqueCode,
+            subtotal: totals.subtotal,
+            discountAmount: totals.discount,
+            serviceAmount: totals.service,
+            taxAmount: totals.tax,
+            totalAmount,
+            status: "PENDING_PAYMENT",
+            items: {
+              create: orderItems,
+            },
+          },
+          include: {
+            items: {
+              select: {
+                id: true,
+                productName: true,
+                price: true,
+                quantity: true,
+                subtotal: true,
+              },
+            },
           },
         });
-      }
-
-      return tx.order.create({
-        data: {
-          orderCode,
-          cardId: card.id,
-          source: "ONLINE",
-          orderType,
-          customerName: parsed.data.customerName.trim(),
-          customerPhone: parsed.data.customerPhone.trim(),
-          customerEmail: isValidEmail(customerEmail) ? customerEmail : "",
-          tableNumber,
-          notes: parsed.data.notes.trim(),
-          promoCode: appliedPromoCode,
-          paymentMethod: parsed.data.paymentMethod,
-          uniqueCode,
-          subtotal: totals.subtotal,
-          discountAmount: totals.discount,
-          serviceAmount: totals.service,
-          taxAmount: totals.tax,
-          totalAmount,
-          status: "PENDING_PAYMENT",
-          items: {
-            create: orderItems,
-          },
-        },
-        include: {
-          items: true,
-        },
       });
-    });
+    } catch (txErr) {
+      if (txErr instanceof Error && txErr.message.startsWith("STOK_HABIS:")) {
+        const prodName = txErr.message.slice("STOK_HABIS:".length);
+        return NextResponse.json(
+          { error: `Maaf, stok "${prodName}" baru saja habis atau tidak mencukupi.` },
+          { status: 409 }
+        );
+      }
+      throw txErr;
+    }
 
     // Automatically email digital receipt ONLY when the customer explicitly provides a valid email
     if (isValidEmail(customerEmail) && isEmailConfigured()) {

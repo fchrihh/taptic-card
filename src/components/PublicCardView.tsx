@@ -15,7 +15,7 @@ import {
   ExternalLink,
   ShoppingBag,
   Store,
-  Sparkles,
+  Tag,
   Clock,
   Wallet,
   X,
@@ -434,7 +434,11 @@ export default function PublicCardView({ card }: { card: PublicCardData }) {
   }
 
   return (
-    <div className={`min-h-screen px-4 py-6 sm:py-10 ${pageBg}`}>
+    <div
+      className={`min-h-screen px-4 py-6 sm:py-10 ${pageBg} ${
+        card.enableOrdering && cartCount > 0 ? "pb-24" : ""
+      }`}
+    >
       <div className="mx-auto w-full max-w-md space-y-4">
         <RecentOrderBanner slug={card.slug} />
 
@@ -484,8 +488,8 @@ export default function PublicCardView({ card }: { card: PublicCardData }) {
           <div className="rounded-2xl border border-amber-300 bg-gradient-to-r from-amber-50 via-yellow-50 to-orange-50 p-4 text-amber-950 shadow-xs">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-start gap-2.5">
-                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white">
-                  <Sparkles className="h-4 w-4" />
+                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-600 text-white">
+                  <Tag className="h-4 w-4" />
                 </div>
                 <div>
                   {card.promoTitle && (
@@ -510,11 +514,11 @@ export default function PublicCardView({ card }: { card: PublicCardData }) {
                 <button
                   type="button"
                   onClick={() => {
-                    navigator.clipboard.writeText(card.promoCode);
+                    navigator.clipboard?.writeText(card.promoCode).catch(() => {});
                     setCopiedPromo(true);
                     setTimeout(() => setCopiedPromo(false), 2000);
                   }}
-                  className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-amber-600"
+                  className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-amber-700"
                 >
                   {copiedPromo ? (
                     <>
@@ -563,7 +567,7 @@ export default function PublicCardView({ card }: { card: PublicCardData }) {
         {/* Quick Contact & Location */}
         {card.showContact && (normalizedWa || card.mapsUrl || card.address) && (
           <div className={`rounded-2xl border p-4 shadow-xs ${cardSurface}`}>
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className={`grid gap-2.5 ${normalizedWa && card.mapsUrl ? "grid-cols-2" : "grid-cols-1"}`}>
               {normalizedWa && (
                 <a
                   href={waBaseUrl}
@@ -631,7 +635,11 @@ export default function PublicCardView({ card }: { card: PublicCardData }) {
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0">
                         {wifi.label && (
-                          <span className="mb-0.5 inline-block rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-700">
+                          <span
+                            className={`mb-0.5 inline-block rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-extrabold ${
+                              isDark ? "text-emerald-300" : "text-emerald-700"
+                            }`}
+                          >
                             {wifi.label}
                           </span>
                         )}
@@ -739,7 +747,7 @@ export default function PublicCardView({ card }: { card: PublicCardData }) {
                 <button
                   type="button"
                   onClick={() => {
-                    navigator.clipboard.writeText(card.bankAccountNumber);
+                    navigator.clipboard?.writeText(card.bankAccountNumber).catch(() => {});
                     setCopiedBank(true);
                     setTimeout(() => setCopiedBank(false), 2000);
                   }}
@@ -861,7 +869,7 @@ export default function PublicCardView({ card }: { card: PublicCardData }) {
                       <h3 className="text-sm font-bold leading-snug">{prod.name}</h3>
                       {prod.isFeatured && (
                         <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                          <Sparkles className="h-2.5 w-2.5" /> Favorit
+                          <Star className="h-2.5 w-2.5 fill-amber-500 text-amber-500" /> Favorit
                         </span>
                       )}
                     </div>
@@ -874,7 +882,11 @@ export default function PublicCardView({ card }: { card: PublicCardData }) {
                           {prod.price > 0 ? formatRupiah(prod.price) : "Hubungi Kami"}
                         </span>
                         {prod.isAvailable && prod.stock !== 0 && (
-                          <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                          <span
+                            className={`rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold ${
+                              isDark ? "text-emerald-300" : "text-emerald-700"
+                            }`}
+                          >
                             {prod.stock === null || prod.stock === undefined
                               ? "Stok Ready"
                               : `Sisa ${prod.stock}`}
@@ -900,21 +912,23 @@ export default function PublicCardView({ card }: { card: PublicCardData }) {
                               : "Pilih Varian"}
                           </button>
                         ) : (productQtyMap[prod.id] || 0) > 0 ? (
-                          <div className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-1.5 py-1 text-white">
+                          <div className="inline-flex items-center gap-1 rounded-lg bg-slate-900 p-0.5 text-white">
                             <button
                               type="button"
+                              aria-label="Kurangi jumlah"
                               onClick={() => addLine(prod.id, [], -1)}
-                              className="rounded p-0.5 hover:bg-white/20"
+                              className="flex h-7 w-7 items-center justify-center rounded hover:bg-white/20"
                             >
                               <Minus className="h-3.5 w-3.5" />
                             </button>
-                            <span className="min-w-4 text-center text-xs font-bold">
+                            <span className="min-w-5 text-center text-xs font-bold">
                               {productQtyMap[prod.id]}
                             </span>
                             <button
                               type="button"
+                              aria-label="Tambah jumlah"
                               onClick={() => addLine(prod.id, [], 1)}
-                              className="rounded p-0.5 hover:bg-white/20"
+                              className="flex h-7 w-7 items-center justify-center rounded hover:bg-white/20"
                             >
                               <Plus className="h-3.5 w-3.5" />
                             </button>
@@ -1300,7 +1314,7 @@ export default function PublicCardView({ card }: { card: PublicCardData }) {
 
       {showQrisModal && card.qrisImageUrl && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-5 text-slate-900 shadow-xl">
+          <div className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-2xl bg-white p-5 text-slate-900 shadow-xl">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-base font-bold">QRIS {card.businessName}</h3>
@@ -1308,6 +1322,7 @@ export default function PublicCardView({ card }: { card: PublicCardData }) {
               </div>
               <button
                 type="button"
+                aria-label="Tutup modal QRIS"
                 onClick={() => setShowQrisModal(false)}
                 className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
               >

@@ -1,10 +1,18 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 export async function POST(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ code: string }> }
 ) {
+  const limited = enforceRateLimit(request, "public-confirm-payment", {
+    limit: 20,
+    windowMs: 5 * 60 * 1000,
+    message: "Terlalu banyak permintaan konfirmasi pembayaran. Coba lagi sebentar lagi.",
+  });
+  if (limited) return limited;
+
   const { code } = await context.params;
   const orderCode = code.trim().toUpperCase();
 
@@ -17,10 +25,10 @@ export async function POST(
     return NextResponse.json({ error: "Pesanan tidak ditemukan" }, { status: 404 });
   }
 
-  if (existing.status !== "PENDING_PAYMENT") {
+  if (existing.status !== "PENDING_PAYMENT" || existing.paymentNotifiedAt) {
     return NextResponse.json({
       ok: true,
-      alreadyConfirmed: true,
+      alreadyConfirmed: existing.status !== "PENDING_PAYMENT",
       status: existing.status,
       paymentNotifiedAt: existing.paymentNotifiedAt?.toISOString() || new Date().toISOString(),
     });

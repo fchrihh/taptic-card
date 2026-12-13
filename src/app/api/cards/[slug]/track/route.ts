@@ -1,10 +1,18 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 export async function POST(
   request: Request,
   context: { params: Promise<{ slug: string }> }
 ) {
+  const limited = enforceRateLimit(request, "public-card-track", {
+    limit: 60,
+    windowMs: 60 * 1000,
+    message: "Terlalu banyak permintaan.",
+  });
+  if (limited) return limited;
+
   const { slug } = await context.params;
   const body = await request.json().catch(() => ({}));
   const type = String(body?.type || "view");

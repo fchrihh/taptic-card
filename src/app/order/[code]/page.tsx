@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AlertCircle } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { generateDynamicQris } from "@/lib/qris";
+import { maskPhone } from "@/lib/security";
 import OrderTrackingView from "@/components/OrderTrackingView";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +17,15 @@ export default async function OrderStatusPage({
   const order = await prisma.order.findUnique({
     where: { orderCode: code.trim().toUpperCase() },
     include: {
-      items: true,
+      items: {
+        select: {
+          id: true,
+          productName: true,
+          price: true,
+          quantity: true,
+          subtotal: true,
+        },
+      },
       card: {
         select: {
           slug: true,
@@ -67,7 +76,7 @@ export default async function OrderStatusPage({
         orderCode: order.orderCode,
         orderType: order.orderType,
         customerName: order.customerName,
-        customerPhone: order.customerPhone,
+        customerPhone: maskPhone(order.customerPhone),
         tableNumber: order.tableNumber,
         notes: order.notes,
         paymentMethod: order.paymentMethod,

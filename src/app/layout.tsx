@@ -68,7 +68,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="id">
-      <body className="min-h-screen overflow-x-hidden bg-slate-50 text-slate-900">{children}</body>
+      <body className="min-h-screen overflow-x-clip bg-slate-50 text-slate-900">{children}</body>
     </html>
   );
 }

@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { isCardBusiness } from "@/lib/plans";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { getAppBaseUrl } from "@/lib/utils";
 import {
@@ -56,6 +57,16 @@ export async function POST(
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message || "Pilihan paket tidak valid" },
+      { status: 400 }
+    );
+  }
+
+  if (parsed.data.targetPlan === "PRO" && isCardBusiness(card)) {
+    return NextResponse.json(
+      {
+        error:
+          "Kartu Anda sedang aktif di paket BUSINESS. Pilih perpanjangan BUSINESS atau tunggu masa aktif berakhir.",
+      },
       { status: 400 }
     );
   }

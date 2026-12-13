@@ -16,7 +16,7 @@ import {
   XCircle,
   ArrowLeft,
   Store,
-  Sparkles,
+  QrCode,
 } from "lucide-react";
 import { formatRupiah, normalizeWhatsApp } from "@/lib/utils";
 import { removeRecentOrder, saveRecentOrder } from "@/lib/recent-orders";
@@ -262,7 +262,7 @@ export default function OrderTrackingView({
         {order.status === "PENDING_PAYMENT" && order.paymentMethod === "QRIS" && (
           <div className="rounded-3xl border border-blue-200 bg-white p-5 text-center shadow-sm">
             <div className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700">
-              <Sparkles className="h-3.5 w-3.5" />
+              <QrCode className="h-3.5 w-3.5" />
               {qrisDataUrl ? "QRIS Dinamis — Nominal Otomatis" : "Pembayaran QRIS"}
             </div>
             <p className="mt-2 text-2xl font-extrabold text-slate-900">

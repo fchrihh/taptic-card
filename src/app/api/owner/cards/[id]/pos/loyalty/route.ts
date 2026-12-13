@@ -152,7 +152,7 @@ export async function POST(
     return NextResponse.json({ member, message: `+${addCount} stamp berhasil ditambahkan!` });
   }
 
-  // Redeem reward
+  // Redeem reward (atomic guard against concurrent double-redeem)
   const existing = await prisma.loyaltyMember.findUnique({
     where: { cardId_phone: { cardId: id, phone } },
   });
@@ -165,13 +165,21 @@ export async function POST(
     );
   }
 
-  const updated = await prisma.loyaltyMember.update({
-    where: { id: existing.id },
+  const claimedRedeem = await prisma.loyaltyMember.updateMany({
+    where: { id: existing.id, stamps: { gte: target } },
     data: {
       stamps: { decrement: target },
       redeemedCount: { increment: 1 },
     },
   });
+  if (claimedRedeem.count === 0) {
+    return NextResponse.json(
+      { error: "Stamp tidak mencukupi atau sudah ditukar." },
+      { status: 409 }
+    );
+  }
+
+  const updated = await prisma.loyaltyMember.findUnique({ where: { id: existing.id } });
 
   return NextResponse.json({
     member: updated,

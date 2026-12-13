@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Sparkles, CheckCircle2, Loader2, ArrowLeft, Eye, EyeOff } from "lucide-react";
+import { KeyRound, CheckCircle2, Loader2, ArrowLeft, Eye, EyeOff } from "lucide-react";
 
 interface CardActivationFormProps {
   initialSlug?: string;
@@ -88,7 +88,7 @@ export default function CardActivationForm({
               className="mx-auto mb-3 h-14 w-auto object-contain"
             />
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-3 py-0.5 text-xs font-semibold text-amber-800">
-              <Sparkles className="h-3.5 w-3.5" />
+              <KeyRound className="h-3.5 w-3.5" />
               Kartu Baru — Siap Diaktifkan
             </span>
             <h1 className="mt-2.5 text-2xl font-extrabold text-slate-900">Aktivasi Kartu Pintar</h1>

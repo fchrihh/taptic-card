@@ -5,12 +5,19 @@ import type { Card } from "@prisma/client";
 import { prisma } from "./prisma";
 import { getSession, type SessionPayload } from "./auth";
 import { isCardBusiness } from "./plans";
+import { hashPosPinFingerprint } from "./security";
 
 export const POS_STAFF_COOKIE = "taptic_pos_staff";
 const STAFF_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
 
 function getJwtSecret() {
-  const secret = process.env.JWT_SECRET || "dev-secret-change-me";
+  const secret = process.env.JWT_SECRET?.trim();
+  if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("JWT_SECRET wajib dikonfigurasi di environment production.");
+    }
+    return new TextEncoder().encode("dev-secret-change-me");
+  }
   return new TextEncoder().encode(secret);
 }
 
@@ -30,10 +37,12 @@ async function isHttpsRequest(): Promise<boolean> {
 export interface PosStaffSession {
   cardId: string;
   staffName: string;
+  pinFp?: string;
 }
 
-export async function setPosStaffCookie(cardId: string, staffName: string) {
-  const token = await new SignJWT({ cardId, staffName })
+export async function setPosStaffCookie(cardId: string, staffName: string, posPin?: string) {
+  const pinFp = posPin ? hashPosPinFingerprint(posPin) : undefined;
+  const token = await new SignJWT({ cardId, staffName, ...(pinFp ? { pinFp } : {}) })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("30d")
@@ -61,14 +70,22 @@ export async function clearPosStaffCookie() {
   });
 }
 
-export async function getPosStaffSession(cardId: string): Promise<PosStaffSession | null> {
+export async function getPosStaffSession(
+  cardId: string,
+  expectedPosPin?: string
+): Promise<PosStaffSession | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(POS_STAFF_COOKIE)?.value;
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, getJwtSecret());
     if (payload.cardId !== cardId || typeof payload.staffName !== "string") return null;
-    return { cardId: String(payload.cardId), staffName: payload.staffName };
+    const pinFp = typeof payload.pinFp === "string" ? payload.pinFp : undefined;
+    if (expectedPosPin && expectedPosPin.trim().length >= 4) {
+      const expectedFp = hashPosPinFingerprint(expectedPosPin);
+      if (!pinFp || pinFp !== expectedFp) return null;
+    }
+    return { cardId: String(payload.cardId), staffName: payload.staffName, pinFp };
   } catch {
     return null;
   }
@@ -109,7 +126,7 @@ export async function requirePosAccess(
   }
 
   if (!opts.ownerOnly && card.posPin.trim().length >= 4) {
-    const staff = await getPosStaffSession(cardId);
+    const staff = await getPosStaffSession(cardId, card.posPin);
     if (staff) {
       if (!isCardBusiness(card)) {
         return {

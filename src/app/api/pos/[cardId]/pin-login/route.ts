@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -22,6 +23,13 @@ export async function POST(
   if (limited) return limited;
 
   const { cardId } = await context.params;
+  const limitedByCard = enforceRateLimit(request, `pos-pin-login:${cardId}`, {
+    limit: 10,
+    windowMs: 10 * 60 * 1000,
+    message: "Terlalu banyak percobaan PIN untuk kartu ini. Coba lagi beberapa menit lagi.",
+  });
+  if (limitedByCard) return limitedByCard;
+
   const parsed = loginSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
@@ -42,10 +50,14 @@ export async function POST(
     );
   }
 
-  if (parsed.data.pin !== card.posPin.trim()) {
+  const inputBuf = Buffer.from(parsed.data.pin);
+  const actualBuf = Buffer.from(card.posPin.trim());
+  const pinMatches =
+    inputBuf.length === actualBuf.length && crypto.timingSafeEqual(inputBuf, actualBuf);
+  if (!pinMatches) {
     return NextResponse.json({ error: "PIN Kasir salah!" }, { status: 401 });
   }
 
-  await setPosStaffCookie(card.id, parsed.data.staffName);
+  await setPosStaffCookie(card.id, parsed.data.staffName, card.posPin.trim());
   return NextResponse.json({ ok: true, staffName: parsed.data.staffName });
 }

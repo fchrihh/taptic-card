@@ -161,6 +161,7 @@ export async function fetchMidtransTransactionStatus(orderId: string): Promise<{
   transactionStatus: string;
   fraudStatus: string;
   paymentType: string;
+  grossAmount: number;
 } | null> {
   const cfg = getMidtransConfig();
   if (!cfg.serverKey) return null;
@@ -174,6 +175,7 @@ export async function fetchMidtransTransactionStatus(orderId: string): Promise<{
         Authorization: authHeader,
       },
       cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) return null;
     const data = await res.json().catch(() => null);
@@ -182,6 +184,7 @@ export async function fetchMidtransTransactionStatus(orderId: string): Promise<{
       transactionStatus: String(data.transaction_status),
       fraudStatus: String(data.fraud_status || ""),
       paymentType: String(data.payment_type || ""),
+      grossAmount: Math.round(Number(data.gross_amount || 0)),
     };
   } catch {
     return null;
@@ -209,6 +212,16 @@ export async function activateSubscriptionFromPayment(
   planExpiresAt?: Date | null;
 }> {
   return prisma.$transaction(async (tx) => {
+    // Atomic claim: prevents double-extending planExpiresAt when webhook & client sync race
+    const claimed = await tx.subscriptionPayment.updateMany({
+      where: { orderId, status: { not: "PAID" } },
+      data: {
+        status: "PAID",
+        ...(paymentType ? { paymentType } : {}),
+        paidAt: new Date(),
+      },
+    });
+
     const payment = await tx.subscriptionPayment.findUnique({
       where: { orderId },
       include: {
@@ -222,8 +235,8 @@ export async function activateSubscriptionFromPayment(
       return { activated: false };
     }
 
-    // Already processed — idempotent no-op!
-    if (payment.status === "PAID") {
+    // Already claimed by a concurrent call — idempotent no-op!
+    if (claimed.count === 0) {
       return {
         activated: true,
         plan: payment.card.plan,
@@ -232,22 +245,50 @@ export async function activateSubscriptionFromPayment(
     }
 
     const nowMs = Date.now();
-    const isSamePlanActive =
-      payment.card.plan === payment.targetPlan &&
-      payment.card.planExpiresAt &&
-      payment.card.planExpiresAt.getTime() > nowMs;
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const currentExpiresMs = payment.card.planExpiresAt?.getTime() ?? 0;
+    const hasActiveExpiry = currentExpiresMs > nowMs;
 
-    const baseMs = isSamePlanActive ? payment.card.planExpiresAt!.getTime() : nowMs;
-    const nextExpiresAt = new Date(baseMs + payment.durationDays * 24 * 60 * 60 * 1000);
+    // Never downgrade an active BUSINESS card to PRO (e.g. if an older pending PRO invoice settles late)
+    const isActiveBusiness =
+      payment.card.plan === "BUSINESS" && (payment.card.planExpiresAt === null || hasActiveExpiry);
+    if (isActiveBusiness && payment.targetPlan === "PRO") {
+      // Convert paid PRO days proportionally into extra BUSINESS days
+      const bonusBizDays = Math.max(1, Math.floor(payment.durationDays * (49_000 / 99_000)));
+      const nextExpiresAt =
+        payment.card.planExpiresAt === null
+          ? null
+          : new Date(currentExpiresMs + bonusBizDays * DAY_MS);
+      const updatedCard = await tx.card.update({
+        where: { id: payment.cardId },
+        data: {
+          planExpiresAt: nextExpiresAt,
+          proReminderSentAt: null,
+        },
+        select: { plan: true, planExpiresAt: true },
+      });
+      return {
+        activated: true,
+        plan: updatedCard.plan,
+        planExpiresAt: updatedCard.planExpiresAt,
+      };
+    }
 
-    await tx.subscriptionPayment.update({
-      where: { id: payment.id },
-      data: {
-        status: "PAID",
-        paymentType: paymentType || payment.paymentType,
-        paidAt: new Date(),
-      },
-    });
+    // Same plan renewal stacks remaining days; PRO -> BUSINESS upgrade credits prorated remaining PRO days
+    let baseMs = nowMs;
+    if (payment.card.plan === payment.targetPlan && hasActiveExpiry) {
+      baseMs = currentExpiresMs;
+    } else if (
+      payment.card.plan === "PRO" &&
+      payment.targetPlan === "BUSINESS" &&
+      hasActiveExpiry
+    ) {
+      const remainingProDays = Math.floor((currentExpiresMs - nowMs) / DAY_MS);
+      const proratedBizDays = Math.floor(remainingProDays * (49_000 / 99_000));
+      baseMs = nowMs + proratedBizDays * DAY_MS;
+    }
+
+    const nextExpiresAt = new Date(baseMs + payment.durationDays * DAY_MS);
 
     const updatedCard = await tx.card.update({
       where: { id: payment.cardId },

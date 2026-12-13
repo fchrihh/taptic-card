@@ -3,34 +3,14 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { isCardPro } from "@/lib/plans";
-
-const RESERVED_SUBDOMAINS = new Set([
-  "www",
-  "app",
-  "api",
-  "admin",
-  "dashboard",
-  "login",
-  "activate",
-  "mail",
-  "smtp",
-  "struk",
-  "pos",
-  "kds",
-  "queue",
-  "builder",
-  "demo",
-  "c",
-  "site",
-  "order",
-]);
+import { RESERVED_SUBDOMAINS, sanitizeHttpUrl } from "@/lib/security";
 
 const saveWebsiteSchema = z.object({
   enableWebsite: z.boolean(),
   subdomain: z.string().max(40).optional(),
   seoTitle: z.string().max(120).optional(),
   seoDescription: z.string().max(300).optional(),
-  seoKeywords: z.string().max(300).optional(),
+  seoKeywords: z.string().max(250).optional(),
   config: z.object({
     preset: z.enum([
       "clean",
@@ -47,7 +27,11 @@ const saveWebsiteSchema = z.object({
     font: z.enum(["sans", "serif", "rounded"]),
     buttonStyle: z.enum(["pill", "rounded", "sharp"]),
     navCtaText: z.string().max(40).default(""),
-    navCtaUrl: z.string().max(300).default(""),
+    navCtaUrl: z
+      .string()
+      .max(300)
+      .default("")
+      .transform((v) => sanitizeHttpUrl(v, { allowHash: true, allowRelative: true })),
     blocks: z.array(z.record(z.any())).max(30),
   }),
 });

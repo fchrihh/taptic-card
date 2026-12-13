@@ -156,13 +156,16 @@ export async function POST(
       for (const [productId, qty] of stockUsage.entries()) {
         const prod = productMap.get(productId);
         if (!prod || prod.stock === null) continue;
-        const nextStock = Math.max(0, prod.stock - qty);
-        await tx.productItem.update({
-          where: { id: productId },
-          data: {
-            stock: nextStock,
-            ...(nextStock <= 0 ? { isAvailable: false } : {}),
-          },
+        const dec = await tx.productItem.updateMany({
+          where: { id: productId, stock: { gte: qty } },
+          data: { stock: { decrement: qty } },
+        });
+        if (dec.count === 0) {
+          throw new Error(`Stok "${prod.name}" tidak mencukupi`);
+        }
+        await tx.productItem.updateMany({
+          where: { id: productId, stock: { lte: 0 } },
+          data: { isAvailable: false },
         });
       }
 

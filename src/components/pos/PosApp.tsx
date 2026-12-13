@@ -332,7 +332,7 @@ export default function PosApp({
 
   return (
     <div className="flex h-[100dvh] flex-col overflow-hidden bg-slate-100 text-slate-900">
-      <header className="flex shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-3 py-2">
+      <header className="flex shrink-0 items-center gap-1.5 border-b border-slate-200 bg-white px-2 py-2 sm:gap-2 sm:px-3">
         {isStaff ? (
           <button
             type="button"
@@ -358,13 +358,15 @@ export default function PosApp({
           </div>
         </div>
 
-        <nav className="mx-auto flex gap-1 rounded-2xl bg-slate-100 p-1">
+        <nav className="mx-auto flex gap-0.5 rounded-2xl bg-slate-100 p-1 sm:gap-1">
           {tabs.map((t) => (
             <button
               key={t.key}
               type="button"
               onClick={() => setTab(t.key)}
-              className={`relative inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold transition sm:px-4 ${
+              aria-label={t.label}
+              title={t.label}
+              className={`relative inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-extrabold transition sm:px-4 ${
                 tab === t.key ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-800"
               }`}
             >
@@ -416,7 +418,8 @@ export default function PosApp({
           type="button"
           onClick={toggleFullscreen}
           title="Layar penuh"
-          className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50"
+          aria-label="Layar penuh"
+          className="hidden rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 sm:inline-flex"
         >
           {fullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
         </button>

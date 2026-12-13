@@ -781,10 +781,10 @@ export default function PosCashier({
 
       {showCustomForm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4">
-          <form onSubmit={addCustomItem} className="w-full max-w-sm space-y-3 rounded-3xl bg-white p-5 shadow-2xl">
+          <form onSubmit={addCustomItem} className="max-h-[90dvh] w-full max-w-sm space-y-3 overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-extrabold">Tambah Item Bebas</h3>
-              <button type="button" onClick={() => setShowCustomForm(false)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
+              <button type="button" onClick={() => setShowCustomForm(false)} aria-label="Tutup modal" className="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
                 <X className="h-5 w-5" />
               </button>
             </div>

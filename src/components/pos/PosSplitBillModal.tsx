@@ -140,7 +140,7 @@ export default function PosSplitBillModal({
         .map(([m, c]) => `${c}x ${PAYMENT_LABELS[m] || m}`)
         .join(", ");
       const tag = `[Split Bill ${list.length} bag: ${summaryParts}]`;
-      const combinedNotes = order.notes ? `${order.notes} ${tag}` : tag;
+      const combinedNotes = (order.notes ? `${order.notes} ${tag}` : tag).slice(0, 300);
       await onComplete(primaryMethod, combinedNotes);
     } finally {
       setBusy(false);

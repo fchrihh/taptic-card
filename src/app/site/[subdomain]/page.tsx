@@ -5,6 +5,7 @@ import { isCardBusiness, isCardPro } from "@/lib/plans";
 import { isValidQrisPayload } from "@/lib/qris";
 import { parseVariants } from "@/lib/variants";
 import { parseWifiNetworks } from "@/lib/wifi";
+import { safeJsonLdStringify } from "@/lib/security";
 import { getAppBaseUrl } from "@/lib/utils";
 import { parseWebsiteConfig, type BlogBlock, type FaqBlock } from "@/lib/website";
 import WebsiteRenderer from "@/components/website/WebsiteRenderer";
@@ -339,10 +340,11 @@ export default async function SubdomainWebsitePage({
 
   // Auto-generate FAQPage Schema if website has visible FAQ blocks
   const faqBlocks = websiteConfig.blocks.filter(
-    (b): b is FaqBlock => b.type === "faq" && b.visible && b.items.length > 0
+    (b): b is FaqBlock =>
+      b.type === "faq" && b.visible && Array.isArray(b.items) && b.items.length > 0
   );
   if (faqBlocks.length > 0) {
-    const questions = faqBlocks.flatMap((fb) => fb.items).filter((q) => q.question && q.answer);
+    const questions = faqBlocks.flatMap((fb) => fb.items).filter((q) => q?.question && q?.answer);
     if (questions.length > 0) {
       graph.push({
         "@type": "FAQPage",
@@ -360,11 +362,12 @@ export default async function SubdomainWebsitePage({
 
   // Auto-generate BlogPosting Schema if website has visible Blog posts
   const blogBlocks = websiteConfig.blocks.filter(
-    (b): b is BlogBlock => b.type === "blog" && b.visible && b.posts.length > 0
+    (b): b is BlogBlock =>
+      b.type === "blog" && b.visible && Array.isArray(b.posts) && b.posts.length > 0
   );
   for (const bb of blogBlocks) {
     for (const post of bb.posts.slice(0, 10)) {
-      if (!post.title) continue;
+      if (!post?.title) continue;
       graph.push({
         "@type": "BlogPosting",
         headline: post.title,
@@ -385,7 +388,7 @@ export default async function SubdomainWebsitePage({
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(jsonLd) }}
       />
       <WebsiteRenderer card={publicData} config={websiteConfig} />
     </>

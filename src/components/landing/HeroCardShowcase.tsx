@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Award, CheckCircle2, QrCode, Sparkles, Star, Wifi } from "lucide-react";
+import { Award, CheckCircle2, QrCode, Smartphone, Star, Wifi } from "lucide-react";
 
 const TAP_DEMOS = [
   {
@@ -160,7 +160,7 @@ export default function HeroCardShowcase() {
             onClick={handleSimulateTap}
             className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-slate-800 active:scale-95 sm:px-3"
           >
-            <Sparkles className="h-3 w-3 text-amber-400" />
+            <Smartphone className="h-3 w-3 text-amber-400" />
             Tap
           </button>
         </div>

@@ -71,11 +71,14 @@ export default function LoyaltyCardWidget({
   const canRedeem = stamps >= effectiveTarget;
   const slotCount = Math.min(effectiveTarget, 20);
 
+  const isDarkSurface = cardSurface.includes("slate-900") || cardSurface.includes("slate-800");
+  const accentTextClass = isDarkSurface ? "text-indigo-300" : "text-indigo-600";
+
   return (
     <div className={`rounded-2xl border p-4 shadow-xs ${cardSurface}`}>
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-600">
+          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 ${accentTextClass}`}>
             <Award className="h-5 w-5" />
           </div>
           <div>
@@ -85,7 +88,7 @@ export default function LoyaltyCardWidget({
             </p>
           </div>
         </div>
-        <span className="shrink-0 rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-indigo-600">
+        <span className={`shrink-0 rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-[10px] font-extrabold ${accentTextClass}`}>
           LOYALTY
         </span>
       </div>
@@ -99,6 +102,7 @@ export default function LoyaltyCardWidget({
       <form onSubmit={handleCheck} className="mt-3 flex gap-2">
         <input
           type="tel"
+          aria-label="Nomor WhatsApp atau HP untuk cek stamp"
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
           placeholder="Masukkan No. WA / HP untuk cek stamp..."

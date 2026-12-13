@@ -199,6 +199,7 @@ model Order {
   updatedAt      DateTime    @updatedAt
 
   @@index([cardId, createdAt])
+  @@index([cardId, paidAt])
   @@index([cardId, status])
 }
 
@@ -234,6 +235,7 @@ model PosShift {
 
   @@index([cardId, openedAt])
   @@index([cardId, status])
+  @@index([cardId, status, closedAt])
 }
 
 model LoyaltyMember {

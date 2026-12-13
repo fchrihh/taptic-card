@@ -24,9 +24,11 @@ export default function QrModal({ title, subtitle, value, onClose }: QrModalProp
       .catch(console.error);
   }, [value]);
 
+  const isWifiPayload = value.startsWith("WIFI:");
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+      <div className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
         <div className="flex items-start justify-between gap-2">
           <div>
             <h3 className="text-lg font-bold text-slate-900">{title}</h3>
@@ -35,6 +37,7 @@ export default function QrModal({ title, subtitle, value, onClose }: QrModalProp
           <button
             type="button"
             onClick={onClose}
+            aria-label="Tutup modal QR"
             className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
           >
             <X className="h-5 w-5" />
@@ -49,9 +52,11 @@ export default function QrModal({ title, subtitle, value, onClose }: QrModalProp
               Membuat QR...
             </div>
           )}
-          <p className="mt-3 max-w-full break-all text-center font-mono text-xs text-slate-600">
-            {value}
-          </p>
+          {!isWifiPayload && (
+            <p className="mt-3 max-w-full break-all text-center font-mono text-xs text-slate-600">
+              {value}
+            </p>
+          )}
         </div>
 
         {dataUrl && (

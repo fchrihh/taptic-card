@@ -189,8 +189,9 @@ export default function UpgradePlanModal({
         onPending: async () => {
           await fetchSubscriptionInfo();
         },
-        onError: () => {
-          setError("Pembayaran gagal atau dibatalkan. Anda dapat mencoba kembali.");
+        onError: async () => {
+          setError("Pembayaran gagal atau kedaluwarsa. Anda dapat membuat tagihan baru.");
+          await fetchSubscriptionInfo(orderId);
         },
         onClose: async () => {
           await fetchSubscriptionInfo(orderId);
@@ -448,23 +449,25 @@ export default function UpgradePlanModal({
                         </span>
                       ) : p.status === "PENDING" ? (
                         <>
-                          {configured && p.snapToken && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                openSnapWithToken(
-                                  p.orderId,
-                                  p.snapToken,
-                                  p.snapRedirectUrl,
-                                  clientKey,
-                                  isProduction
-                                )
-                              }
-                              className="rounded-lg bg-blue-600 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-blue-700"
-                            >
-                              Bayar
-                            </button>
-                          )}
+                          {configured &&
+                            p.snapToken &&
+                            Date.now() - new Date(p.createdAt).getTime() < 23 * 60 * 60 * 1000 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openSnapWithToken(
+                                    p.orderId,
+                                    p.snapToken,
+                                    p.snapRedirectUrl,
+                                    clientKey,
+                                    isProduction
+                                  )
+                                }
+                                className="rounded-lg bg-blue-600 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-blue-700"
+                              >
+                                Bayar
+                              </button>
+                            )}
                           <button
                             type="button"
                             disabled={syncingId === p.orderId}

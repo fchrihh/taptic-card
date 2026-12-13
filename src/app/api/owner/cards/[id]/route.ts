@@ -5,6 +5,7 @@ import { getSession } from "@/lib/auth";
 import { isCardBusiness, isCardPro, PLAN_LIMITS } from "@/lib/plans";
 import { serializeVariants } from "@/lib/variants";
 import { serializeWifiNetworks } from "@/lib/wifi";
+import { RESERVED_SUBDOMAINS, sanitizeHttpUrl } from "@/lib/security";
 
 const socialSchema = z.object({
   platform: z.string().min(1),
@@ -214,7 +215,6 @@ export async function PATCH(
           }
         : {};
 
-    const RESERVED_SUBDOMAINS = new Set(["www", "admin", "api", "app", "mail", "panel", "cpanel"]);
     const normalizedCustomSlug = isPro && customSlug ? customSlug.trim().toLowerCase() : null;
     const normalizedSubdomain = isPro && subdomain ? subdomain.trim().toLowerCase() : null;
 
@@ -306,6 +306,20 @@ export async function PATCH(
       ? products
       : products.slice(0, PLAN_LIMITS.BASIC.maxProducts);
 
+    // Sanitize user-supplied URLs to block javascript:/data: schemes
+    if (safeCardFields.googleReviewUrl) {
+      safeCardFields.googleReviewUrl = sanitizeHttpUrl(safeCardFields.googleReviewUrl);
+    }
+    if (safeCardFields.mapsUrl) {
+      safeCardFields.mapsUrl = sanitizeHttpUrl(safeCardFields.mapsUrl);
+    }
+    if (safeCardFields.logoUrl) {
+      safeCardFields.logoUrl = sanitizeHttpUrl(safeCardFields.logoUrl, { allowRelative: true });
+    }
+    if (safeCardFields.qrisImageUrl) {
+      safeCardFields.qrisImageUrl = sanitizeHttpUrl(safeCardFields.qrisImageUrl, { allowRelative: true });
+    }
+
     const updated = await prisma.$transaction(async (tx) => {
       await tx.socialLink.deleteMany({ where: { cardId: id } });
       await tx.productItem.deleteMany({ where: { cardId: id } });
@@ -315,12 +329,14 @@ export async function PATCH(
         data: {
           ...safeCardFields,
           socials: {
-            create: allowedSocials.map((s, idx) => ({
-              platform: s.platform,
-              label: s.label.trim(),
-              url: s.url.trim(),
-              sortOrder: idx,
-            })),
+            create: allowedSocials
+              .map((s, idx) => ({
+                platform: s.platform,
+                label: s.label.trim(),
+                url: sanitizeHttpUrl(s.url) || s.url.trim(),
+                sortOrder: idx,
+              }))
+              .filter((s) => /^https?:\/\//i.test(s.url)),
           },
           products: {
             create: allowedProducts.map((p, idx) => ({

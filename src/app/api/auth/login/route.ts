@@ -44,7 +44,10 @@ export async function POST(request: Request) {
 
     const valid = await bcrypt.compare(parsed.data.password, user.passwordHash);
     if (!valid) {
-      return NextResponse.json({ error: "Email atau password salah" }, { status: 401 });
+      return NextResponse.json(
+        { error: "Email/username atau password salah" },
+        { status: 401 }
+      );
     }
 
     await setSessionCookie({

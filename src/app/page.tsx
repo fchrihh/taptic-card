@@ -12,7 +12,8 @@ import {
   HelpCircle,
   Globe,
   ShoppingCart,
-  Sparkles,
+  Eye,
+  Tag,
   Award,
   ChefHat,
   Zap,
@@ -258,7 +259,7 @@ export default async function HomePage() {
                   href="/demo"
                   className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-indigo-200 bg-indigo-50/80 px-3.5 py-3 text-xs font-extrabold text-indigo-700 shadow-2xs transition hover:-translate-y-0.5 hover:bg-indigo-100 sm:gap-2 sm:px-5 sm:py-3.5 sm:text-sm"
                 >
-                  <Sparkles className="h-4 w-4 shrink-0" />
+                  <Eye className="h-4 w-4 shrink-0" />
                   Demo Live
                 </Link>
                 <a
@@ -437,7 +438,7 @@ export default async function HomePage() {
           <Reveal>
             <div className="mx-auto max-w-2xl text-center">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-extrabold text-amber-800">
-                <Sparkles className="h-3.5 w-3.5" /> HARGA TRANSPARAN
+                <Tag className="h-3.5 w-3.5" /> HARGA TRANSPARAN
               </span>
               <h2 className="mt-3 text-2xl font-black tracking-tight text-slate-900 sm:text-4xl">
                 Pilih Paket Sesuai Skala Usaha Anda

@@ -58,8 +58,9 @@ export function isValidQrisPayload(raw: string): boolean {
 export function generateDynamicQris(staticPayload: string, amount: number): string | null {
   const clean = staticPayload.trim();
   if (!isValidQrisPayload(clean)) return null;
+  if (!Number.isFinite(amount) || Math.round(amount) <= 0) return null;
 
-  const roundedAmount = Math.max(1, Math.round(amount));
+  const roundedAmount = Math.round(amount);
   const entries = parseTlv(clean);
 
   // Filter out existing Tag 54 (Amount) and Tag 63 (CRC)
