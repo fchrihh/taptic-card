@@ -2,9 +2,14 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
   activateSubscriptionFromPayment,
+  fetchMidtransTransactionStatus,
   isMidtransPaidStatus,
   verifyMidtransSignature,
 } from "@/lib/midtrans";
+
+export async function GET() {
+  return NextResponse.json({ ok: true, service: "taptic-midtrans-webhook" });
+}
 
 export async function POST(request: Request) {
   try {
@@ -17,31 +22,48 @@ export async function POST(request: Request) {
     const statusCode = String(body.status_code || "").trim();
     const grossAmount = String(body.gross_amount || "").trim();
     const signatureKey = String(body.signature_key || "").trim();
-    const transactionStatus = String(body.transaction_status || "").trim();
-    const fraudStatus = String(body.fraud_status || "").trim();
-    const paymentType = String(body.payment_type || "").trim();
+    let transactionStatus = String(body.transaction_status || "").trim();
+    let fraudStatus = String(body.fraud_status || "").trim();
+    let paymentType = String(body.payment_type || "").trim();
+
+    // Handle Midtrans Dashboard "Tes URL notifikasi" ping safely (never mutates DB)
+    if (orderId.startsWith("payment_notif_test_")) {
+      return NextResponse.json({ ok: true, test: true });
+    }
 
     if (!orderId || !statusCode || !grossAmount || !signatureKey) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
 
-    const valid = verifyMidtransSignature({
+    const validSig = verifyMidtransSignature({
       orderId,
       statusCode,
       grossAmount,
       signatureKey,
     });
-    if (!valid) {
-      return NextResponse.json({ error: "Invalid signature" }, { status: 403 });
-    }
 
     const payment = await prisma.subscriptionPayment.findUnique({
       where: { orderId },
     });
 
-    // Return 200 OK even for unknown order IDs (e.g. Midtrans test pings) so Midtrans doesn't retry endlessly
     if (!payment) {
+      if (!validSig) {
+        return NextResponse.json({ error: "Invalid signature" }, { status: 403 });
+      }
+      // Return 200 OK for unknown order IDs so Midtrans doesn't retry endlessly
       return NextResponse.json({ ok: true, ignored: true });
+    }
+
+    // If merchant uses a custom Midtrans Server Key (Multi-Key), Midtrans signs webhooks
+    // using the primary key. Instead of trusting the body, verify directly with Midtrans Status API.
+    if (!validSig) {
+      const liveStatus = await fetchMidtransTransactionStatus(orderId);
+      if (!liveStatus) {
+        return NextResponse.json({ error: "Invalid signature" }, { status: 403 });
+      }
+      transactionStatus = liveStatus.transactionStatus || "";
+      fraudStatus = liveStatus.fraudStatus || "";
+      paymentType = liveStatus.paymentType || paymentType;
     }
 
     if (isMidtransPaidStatus(transactionStatus, fraudStatus)) {
