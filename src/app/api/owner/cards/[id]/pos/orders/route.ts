@@ -67,6 +67,7 @@ export async function POST(
     const productMap = new Map(products.map((p) => [p.id, p]));
 
     const lines: {
+      productId?: string;
       productName: string;
       price: number;
       costPrice: number;
@@ -104,6 +105,7 @@ export async function POST(
       }
       const unitPrice = p.price + resolved.extraPrice;
       lines.push({
+        productId: p.id,
         productName: `${p.name}${resolved.suffix}`.slice(0, 150),
         price: unitPrice,
         costPrice: p.costPrice || 0,

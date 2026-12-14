@@ -74,6 +74,7 @@ export async function POST(
 
     const productMap = new Map(card.products.map((p) => [p.id, p]));
     const orderItems: {
+      productId: string;
       productName: string;
       price: number;
       costPrice: number;
@@ -114,6 +115,7 @@ export async function POST(
       const subtotal = unitPrice * reqItem.quantity;
       itemsSubtotal += subtotal;
       orderItems.push({
+        productId: prod.id,
         productName: `${prod.name}${resolved.suffix}`.slice(0, 150),
         price: unitPrice,
         costPrice: prod.costPrice || 0,

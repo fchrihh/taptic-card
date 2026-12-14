@@ -14,9 +14,10 @@ model User {
   email        String   @unique
   phone        String?
   passwordHash String
-  role         String   @default("OWNER") // "ADMIN" | "OWNER"
+  role         String               @default("OWNER") // "ADMIN" | "OWNER"
   cards        Card[]
-  createdAt    DateTime @default(now())
+  resetTokens  PasswordResetToken[]
+  createdAt    DateTime             @default(now())
   updatedAt    DateTime @updatedAt
 }
 
@@ -182,8 +183,9 @@ model Order {
   notes          String      @default("") @db.VarChar(300)
   promoCode      String      @default("") @db.VarChar(50)
   cashierName    String      @default("") @db.VarChar(100)
-  paymentMethod  String      @default("QRIS") @db.VarChar(20) // "QRIS" | "CASH" | "TRANSFER" | "CARD"
-  uniqueCode     Int         @default(0)
+  paymentMethod    String      @default("QRIS") @db.VarChar(20) // "QRIS" | "CASH" | "TRANSFER" | "CARD"
+  paymentBreakdown String      @default("") @db.VarChar(300) // Optional JSON map for mixed Split Bill e.g. {"CASH":20000,"QRIS":30000}
+  uniqueCode       Int         @default(0)
   subtotal       Int         @default(0)
   discountAmount Int         @default(0)
   serviceAmount  Int         @default(0)
@@ -204,12 +206,13 @@ model Order {
 }
 
 model OrderItem {
-  id          String @id @default(cuid())
+  id          String  @id @default(cuid())
   orderId     String
-  order       Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productName String @db.VarChar(150)
+  order       Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   String? @db.VarChar(60)
+  productName String  @db.VarChar(150)
   price       Int
-  costPrice   Int    @default(0)
+  costPrice   Int     @default(0)
   quantity    Int
   subtotal    Int
 }
@@ -265,6 +268,8 @@ model SubscriptionPayment {
   billingCycle    String    @db.VarChar(20) // "MONTHLY" | "YEARLY"
   durationDays    Int       @default(30)
   amount          Int
+  promoCode       String    @default("") @db.VarChar(40)
+  discountAmount  Int       @default(0)
   status          String    @default("PENDING") @db.VarChar(20) // "PENDING" | "PAID" | "EXPIRED" | "FAILED"
   snapToken       String    @default("") @db.VarChar(200)
   snapRedirectUrl String    @default("") @db.VarChar(500)
@@ -275,4 +280,30 @@ model SubscriptionPayment {
 
   @@index([cardId, createdAt])
   @@index([status])
+}
+
+model SubscriptionVoucher {
+  id            String    @id @default(cuid())
+  code          String    @unique @db.VarChar(40)
+  description   String    @default("") @db.VarChar(200)
+  discountType  String    @default("PERCENT") @db.VarChar(16) // "PERCENT" | "NOMINAL"
+  discountValue Int       @default(0)
+  maxUses       Int?
+  usedCount     Int       @default(0)
+  isActive      Boolean   @default(true)
+  expiresAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique @db.VarChar(128)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
 }

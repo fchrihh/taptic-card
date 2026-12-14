@@ -59,6 +59,7 @@ export async function POST(
 
   const productMap = new Map(card.products.map((p) => [p.id, p]));
   const newLines: {
+    productId: string;
     productName: string;
     price: number;
     costPrice: number;
@@ -80,6 +81,7 @@ export async function POST(
     }
     stockUsage.set(prod.id, nextQty);
     newLines.push({
+      productId: prod.id,
       productName: prod.name,
       price: prod.price,
       costPrice: prod.costPrice || 0,

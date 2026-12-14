@@ -10,12 +10,21 @@ const patchSchema = z
       .enum(["PENDING_PAYMENT", "CONFIRMED", "PREPARING", "READY", "COMPLETED", "CANCELLED"])
       .optional(),
     paymentMethod: z.enum(["CASH", "QRIS", "TRANSFER", "CARD"]).optional(),
+    paymentBreakdown: z.string().max(300).optional(),
     cashReceived: z.number().int().min(0).max(1_000_000_000).optional(),
     notes: z.string().max(300).optional(),
   })
-  .refine((d) => d.status || d.paymentMethod || d.cashReceived !== undefined || d.notes !== undefined, {
-    message: "Tidak ada perubahan",
-  });
+  .refine(
+    (d) =>
+      d.status ||
+      d.paymentMethod ||
+      d.paymentBreakdown !== undefined ||
+      d.cashReceived !== undefined ||
+      d.notes !== undefined,
+    {
+      message: "Tidak ada perubahan",
+    }
+  );
 
 const PAID_STATUSES = new Set(["CONFIRMED", "PREPARING", "READY", "COMPLETED"]);
 
@@ -35,17 +44,21 @@ export async function PATCH(
     );
   }
 
-  const existing = await prisma.order.findFirst({ where: { id: orderId, cardId: id } });
+  const existing = await prisma.order.findFirst({
+    where: { id: orderId, cardId: id },
+    include: { items: true },
+  });
   if (!existing) {
     return NextResponse.json({ error: "Pesanan tidak ditemukan" }, { status: 404 });
   }
 
-  const { status, paymentMethod, cashReceived, notes } = parsed.data;
+  const { status, paymentMethod, paymentBreakdown, cashReceived, notes } = parsed.data;
   const alreadyPaid = existing.paidAt !== null;
 
   const data: {
     status?: string;
     paymentMethod?: string;
+    paymentBreakdown?: string;
     cashReceived?: number;
     changeAmount?: number;
     totalAmount?: number;
@@ -55,6 +68,7 @@ export async function PATCH(
   } = {};
 
   if (notes !== undefined) data.notes = notes.trim().slice(0, 300);
+  if (paymentBreakdown !== undefined) data.paymentBreakdown = paymentBreakdown.trim().slice(0, 300);
 
   let totalAmount = existing.totalAmount;
 
@@ -97,6 +111,28 @@ export async function PATCH(
       data: { paidAt: new Date() },
     });
     justMarkedPaid = claimedPaid.count > 0;
+  }
+
+  // Automatically restore product stock when transitioning a non-cancelled order to CANCELLED
+  if (status === "CANCELLED" && existing.status !== "CANCELLED" && existing.items.length > 0) {
+    const claimedCancel = await prisma.order.updateMany({
+      where: { id: orderId, status: { not: "CANCELLED" } },
+      data: { status: "CANCELLED" },
+    });
+    if (claimedCancel.count > 0) {
+      for (const item of existing.items) {
+        if (!item.productId || item.quantity <= 0) continue;
+        await prisma.productItem
+          .updateMany({
+            where: { id: item.productId, stock: { not: null } },
+            data: {
+              stock: { increment: item.quantity },
+              isAvailable: true,
+            },
+          })
+          .catch(() => {});
+      }
+    }
   }
 
   const updated = await prisma.order.update({

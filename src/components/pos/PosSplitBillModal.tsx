@@ -36,7 +36,11 @@ export default function PosSplitBillModal({
   card: PosCardInfo;
   order: PosOrder;
   onClose: () => void;
-  onComplete: (primaryMethod: PaymentMethod, splitSummaryNote: string) => Promise<void>;
+  onComplete: (
+    primaryMethod: PaymentMethod,
+    splitSummaryNote: string,
+    paymentBreakdownJson?: string
+  ) => Promise<void>;
 }) {
   const [mode, setMode] = useState<"EQUAL" | "ITEM">("EQUAL");
   const [ways, setWays] = useState(2);
@@ -133,7 +137,11 @@ export default function PosSplitBillModal({
           ? parts.map((p) => ({ amount: p.amount, method: p.method }))
           : itemPaymentsLog;
       const counts = new Map<PaymentMethod, number>();
-      list.forEach((p) => counts.set(p.method, (counts.get(p.method) || 0) + 1));
+      const totalsByMethod: Record<string, number> = {};
+      list.forEach((p) => {
+        counts.set(p.method, (counts.get(p.method) || 0) + 1);
+        totalsByMethod[p.method] = (totalsByMethod[p.method] || 0) + p.amount;
+      });
       const sorted = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
       const primaryMethod: PaymentMethod = sorted[0]?.[0] || "CASH";
       const summaryParts = sorted
@@ -141,7 +149,7 @@ export default function PosSplitBillModal({
         .join(", ");
       const tag = `[Split Bill ${list.length} bag: ${summaryParts}]`;
       const combinedNotes = (order.notes ? `${order.notes} ${tag}` : tag).slice(0, 300);
-      await onComplete(primaryMethod, combinedNotes);
+      await onComplete(primaryMethod, combinedNotes, JSON.stringify(totalsByMethod));
     } finally {
       setBusy(false);
     }

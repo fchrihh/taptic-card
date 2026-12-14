@@ -56,10 +56,28 @@ export async function PATCH(
     if (!isRevenueStatus(o.status)) continue;
     orderCount += 1;
     totalSales += o.totalAmount;
-    if (o.paymentMethod === "CASH") {
-      cashSales += o.totalAmount;
-    } else {
-      nonCashSales += o.totalAmount;
+    let handledBreakdown = false;
+    if (o.paymentBreakdown) {
+      try {
+        const parsed = JSON.parse(o.paymentBreakdown) as Record<string, number>;
+        if (parsed && typeof parsed === "object") {
+          for (const [method, amt] of Object.entries(parsed)) {
+            const val = Number(amt) || 0;
+            if (method === "CASH") cashSales += val;
+            else nonCashSales += val;
+          }
+          handledBreakdown = true;
+        }
+      } catch {
+        // fallback to primary method
+      }
+    }
+    if (!handledBreakdown) {
+      if (o.paymentMethod === "CASH") {
+        cashSales += o.totalAmount;
+      } else {
+        nonCashSales += o.totalAmount;
+      }
     }
     const itemsCost = o.items.reduce((sum, it) => sum + (it.costPrice || 0) * it.quantity, 0);
     const itemsRev = o.items.reduce((sum, it) => sum + it.subtotal, 0);

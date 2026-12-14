@@ -15,6 +15,7 @@ import {
 const checkoutSchema = z.object({
   targetPlan: z.enum(["PRO", "BUSINESS"]),
   billingCycle: z.enum(["MONTHLY", "YEARLY"]),
+  promoCode: z.string().trim().max(40).optional().default(""),
 });
 
 export async function POST(
@@ -74,14 +75,51 @@ export async function POST(
   const skuKey = `${parsed.data.targetPlan}_${parsed.data.billingCycle}` as const;
   const sku = SUBSCRIPTION_SKUS[skuKey];
 
+  let appliedPromoCode = "";
+  let discountAmount = 0;
+  const rawPromo = parsed.data.promoCode.trim().toUpperCase();
+  if (rawPromo) {
+    const voucher = await prisma.subscriptionVoucher.findUnique({
+      where: { code: rawPromo },
+    });
+    if (!voucher || !voucher.isActive) {
+      return NextResponse.json(
+        { error: `Kode promo "${rawPromo}" tidak valid atau sudah nonaktif.` },
+        { status: 400 }
+      );
+    }
+    if (voucher.expiresAt && voucher.expiresAt.getTime() < Date.now()) {
+      return NextResponse.json(
+        { error: `Kode promo "${rawPromo}" sudah kedaluwarsa.` },
+        { status: 400 }
+      );
+    }
+    if (voucher.maxUses !== null && voucher.usedCount >= voucher.maxUses) {
+      return NextResponse.json(
+        { error: `Kuota kode promo "${rawPromo}" sudah habis.` },
+        { status: 400 }
+      );
+    }
+    appliedPromoCode = voucher.code;
+    if (voucher.discountType === "PERCENT") {
+      discountAmount = Math.round((sku.amount * Math.min(90, Math.max(0, voucher.discountValue))) / 100);
+    } else {
+      discountAmount = Math.max(0, voucher.discountValue);
+    }
+    // Midtrans requires minimum Rp 1.000
+    discountAmount = Math.min(discountAmount, Math.max(0, sku.amount - 1000));
+  }
+
+  const finalAmount = Math.max(1000, sku.amount - discountAmount);
+
   const orderId = `SUB-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
   const finishUrl = `${getAppBaseUrl()}/dashboard?sub_order=${encodeURIComponent(orderId)}`;
 
   try {
     const snap = await createSnapTransaction({
       orderId,
-      amount: sku.amount,
-      itemName: `${sku.label} - ${card.businessName || card.slug}`,
+      amount: finalAmount,
+      itemName: `${sku.label}${appliedPromoCode ? ` (${appliedPromoCode})` : ""} - ${card.businessName || card.slug}`,
       customerName: card.owner?.name || session.name || "Owner TapTic",
       customerEmail: card.owner?.email || session.email || "",
       customerPhone: card.owner?.phone || undefined,
@@ -96,7 +134,9 @@ export async function POST(
         targetPlan: sku.targetPlan,
         billingCycle: sku.billingCycle,
         durationDays: sku.durationDays,
-        amount: sku.amount,
+        amount: finalAmount,
+        promoCode: appliedPromoCode,
+        discountAmount,
         status: "PENDING",
         snapToken: snap.token,
         snapRedirectUrl: snap.redirectUrl,

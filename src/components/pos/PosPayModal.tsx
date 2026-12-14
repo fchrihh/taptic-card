@@ -17,7 +17,11 @@ import {
   Bluetooth,
 } from "lucide-react";
 import { generateDynamicQris, isValidQrisPayload } from "@/lib/qris";
-import { isBluetoothPrintSupported, printReceiptBluetooth } from "@/lib/thermal-bt";
+import {
+  isBluetoothPrintSupported,
+  printReceiptBluetooth,
+  printReceiptRawBt,
+} from "@/lib/thermal-bt";
 import {
   PAYMENT_LABELS,
   buildReceiptText,
@@ -401,9 +405,16 @@ export function PaidModal({
               ) : (
                 <Bluetooth className="h-4 w-4" />
               )}
-              {btPrinting ? "Mencetak Bluetooth..." : "Cetak Thermal Bluetooth"}
+              {btPrinting ? "Mencetak Bluetooth..." : "Cetak Thermal Bluetooth (BLE)"}
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => printReceiptRawBt(order, card)}
+            className="flex items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
+          >
+            <Printer className="h-4 w-4" /> Cetak Android Thermal (RawBT 58mm)
+          </button>
           {btStatus && (
             <p
               className={`text-[11px] font-semibold ${

@@ -252,3 +252,18 @@ export async function printReceiptBluetooth(order: PosOrder, card: PosCardInfo):
 
   return cachedDeviceName || "Printer Bluetooth";
 }
+
+/**
+ * Triggers 1-tap Classic Bluetooth thermal printing on Android via the free RawBT app
+ * (`rawbt:base64,...` intent scheme) using the exact same ESC/POS bytes.
+ */
+export function printReceiptRawBt(order: PosOrder, card: PosCardInfo): void {
+  if (typeof window === "undefined") return;
+  const bytes = buildEscPosBytes(order, card);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  const base64 = btoa(binary);
+  window.location.href = `rawbt:base64,${base64}`;
+}

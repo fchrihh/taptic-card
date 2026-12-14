@@ -125,6 +125,7 @@ export default function UpgradePlanModal({
 }) {
   const [targetPlan, setTargetPlan] = useState<"PRO" | "BUSINESS">(defaultTarget);
   const [billingCycle, setBillingCycle] = useState<"MONTHLY" | "YEARLY">("MONTHLY");
+  const [promoCode, setPromoCode] = useState("");
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [clientKey, setClientKey] = useState("");
   const [isProduction, setIsProduction] = useState(false);
@@ -212,7 +213,7 @@ export default function UpgradePlanModal({
       const res = await fetch(`/api/owner/cards/${cardId}/subscription/checkout`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ targetPlan, billingCycle }),
+        body: JSON.stringify({ targetPlan, billingCycle, promoCode: promoCode.trim() }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.payment?.snapToken) {
@@ -382,6 +383,19 @@ export default function UpgradePlanModal({
             </div>
           ) : configured ? (
             <div className="space-y-2.5">
+              <div>
+                <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                  Kode Promo / Reseller (Opsional)
+                </label>
+                <input
+                  type="text"
+                  value={promoCode}
+                  onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                  placeholder="Contoh: LAUNCH20"
+                  maxLength={40}
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs uppercase outline-none focus:border-blue-500"
+                />
+              </div>
               <button
                 type="button"
                 disabled={paying}
@@ -389,7 +403,7 @@ export default function UpgradePlanModal({
                 className={`flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-extrabold text-white shadow-md transition active:scale-[0.99] disabled:opacity-60 ${
                   targetPlan === "BUSINESS"
                     ? "bg-indigo-600 hover:bg-indigo-700"
-                    : "bg-amber-500 hover:bg-amber-600"
+                    : "bg-amber-600 hover:bg-amber-700"
                 }`}
               >
                 {paying ? (

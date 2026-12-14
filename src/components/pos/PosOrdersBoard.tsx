@@ -39,6 +39,7 @@ import { useConfirmDialog } from "@/components/ConfirmModal";
 type PatchPayload = {
   status?: string;
   paymentMethod?: string;
+  paymentBreakdown?: string;
   cashReceived?: number;
   notes?: string;
 };
@@ -146,11 +147,16 @@ export default function PosOrdersBoard({
     if (updated) setPaidOrder(updated);
   }
 
-  async function handleSplitComplete(primaryMethod: PaymentMethod, splitNotes: string) {
+  async function handleSplitComplete(
+    primaryMethod: PaymentMethod,
+    splitNotes: string,
+    paymentBreakdownJson?: string
+  ) {
     if (!splitTarget) return;
     const updated = await onUpdate(splitTarget.id, {
       status: "CONFIRMED",
       paymentMethod: primaryMethod,
+      paymentBreakdown: paymentBreakdownJson,
       cashReceived: primaryMethod === "CASH" ? splitTarget.totalAmount : undefined,
       notes: splitNotes,
     });

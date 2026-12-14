@@ -662,3 +662,196 @@ export async function sendShiftClosingEmail(opts: {
 
   return { ok: false };
 }
+
+async function sendSystemEmail(opts: {
+  to: string;
+  subject: string;
+  html: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const to = opts.to.trim().toLowerCase();
+  if (!isValidEmail(to)) return { ok: false, error: "Email tidak valid" };
+
+  const rootDomain =
+    process.env.NEXT_PUBLIC_ROOT_DOMAIN?.trim().toLowerCase() || "taptic.my.id";
+  const defaultFrom =
+    process.env.SMTP_FROM?.trim() ||
+    process.env.SMTP_USER?.trim() ||
+    `TapTic Card <no-reply@${rootDomain}>`;
+
+  const fromHeader = defaultFrom.includes("<")
+    ? defaultFrom
+    : `"TapTic Card" <${defaultFrom}>`;
+
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  if (resendKey) {
+    try {
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: fromHeader,
+          to: [to],
+          subject: opts.subject,
+          html: opts.html,
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      return res.ok ? { ok: true } : { ok: false, error: `Resend ${res.status}` };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : "Error" };
+    }
+  }
+
+  const smtpHost = process.env.SMTP_HOST?.trim();
+  const smtpUser = process.env.SMTP_USER?.trim();
+  const smtpPass = process.env.SMTP_PASS?.trim();
+  if (smtpHost && smtpUser && smtpPass) {
+    const smtpPort = Number(process.env.SMTP_PORT || 465);
+    const secure =
+      process.env.SMTP_SECURE !== undefined ? process.env.SMTP_SECURE === "true" : smtpPort === 465;
+    const transporter = nodemailer.createTransport({
+      host: smtpHost,
+      port: smtpPort,
+      secure,
+      auth: { user: smtpUser, pass: smtpPass },
+    });
+    try {
+      await transporter.sendMail({
+        from: fromHeader,
+        to,
+        subject: opts.subject,
+        html: opts.html,
+      });
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : "SMTP Error" };
+    } finally {
+      transporter.close();
+    }
+  }
+
+  return { ok: false, error: "Email server belum dikonfigurasi" };
+}
+
+export async function sendSubscriptionInvoiceEmail(opts: {
+  toEmail: string;
+  ownerName: string;
+  businessName: string;
+  orderId: string;
+  plan: string;
+  billingCycle: string;
+  amount: number;
+  discountAmount?: number;
+  promoCode?: string;
+  paymentType?: string;
+  expiresAt: Date | null;
+}): Promise<{ ok: boolean; error?: string }> {
+  const rp = (n: number) =>
+    new Intl.NumberFormat("id-ID", {
+      style: "currency",
+      currency: "IDR",
+      maximumFractionDigits: 0,
+    }).format(n);
+
+  const expiryText = opts.expiresAt
+    ? opts.expiresAt.toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      })
+    : "Selamanya (Lifetime)";
+  const cycleText = opts.billingCycle === "YEARLY" ? "Tahunan (365 Hari)" : "Bulanan (30 Hari)";
+  const subject = `Kwitansi Pembayaran TapTic ${opts.plan} — ${opts.orderId}`;
+
+  const html = `<!DOCTYPE html>
+<html lang="id">
+<head><meta charset="utf-8" /></head>
+<body style="margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#ffffff;border-radius:20px;overflow:hidden;border:1px solid #e2e8f0;">
+          <tr>
+            <td style="background-color:#1e293b;padding:24px;text-align:center;color:#ffffff;">
+              <div style="font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#34d399;">PEMBAYARAN LUNAS</div>
+              <div style="font-size:20px;font-weight:800;margin-top:6px;">TapTic ${escapeHtml(opts.plan)} Aktif!</div>
+              <div style="font-size:12px;opacity:0.85;margin-top:4px;">${escapeHtml(opts.businessName || "Kartu Bisnis TapTic")}</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px;">
+              <p style="margin:0 0 14px;font-size:13px;line-height:1.6;">Halo <strong>${escapeHtml(opts.ownerName || "Owner")}</strong>, terima kasih telah berlangganan <strong>TapTic Card</strong>. Berikut rincian kwitansi pembayaran Anda:</p>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:13px;border-top:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;padding:10px 0;">
+                <tr><td style="padding:5px 0;color:#64748b;">No. Invoice</td><td style="padding:5px 0;text-align:right;font-family:monospace;font-weight:700;">${escapeHtml(opts.orderId)}</td></tr>
+                <tr><td style="padding:5px 0;color:#64748b;">Paket</td><td style="padding:5px 0;text-align:right;font-weight:700;">TapTic ${escapeHtml(opts.plan)} — ${cycleText}</td></tr>
+                ${
+                  opts.promoCode && opts.discountAmount
+                    ? `<tr><td style="padding:5px 0;color:#64748b;">Diskon (${escapeHtml(opts.promoCode)})</td><td style="padding:5px 0;text-align:right;font-weight:700;color:#059669;">-${rp(opts.discountAmount)}</td></tr>`
+                    : ""
+                }
+                <tr><td style="padding:5px 0;color:#64748b;">Total Dibayar</td><td style="padding:5px 0;text-align:right;font-weight:800;font-size:15px;">${rp(opts.amount)}</td></tr>
+                ${
+                  opts.paymentType
+                    ? `<tr><td style="padding:5px 0;color:#64748b;">Metode</td><td style="padding:5px 0;text-align:right;text-transform:uppercase;font-weight:600;">${escapeHtml(opts.paymentType.replace(/_/g, " "))}</td></tr>`
+                    : ""
+                }
+                <tr><td style="padding:5px 0;color:#64748b;">Aktif Hingga</td><td style="padding:5px 0;text-align:right;font-weight:700;color:#2563eb;">${escapeHtml(expiryText)}</td></tr>
+              </table>
+              <div style="text-align:center;margin-top:20px;">
+                <a href="${escapeHtml(getAppBaseUrl())}/dashboard" style="display:inline-block;background-color:#2563eb;color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;padding:12px 24px;border-radius:12px;">Buka Dashboard Owner</a>
+              </div>
+              <p style="margin:18px 0 0;font-size:11px;color:#94a3b8;text-align:center;">Email ini dikirim otomatis oleh sistem TapTic Card. Simpan sebagai bukti pembayaran resmi.</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  return sendSystemEmail({ to: opts.toEmail, subject, html });
+}
+
+export async function sendPasswordResetEmail(opts: {
+  toEmail: string;
+  userName: string;
+  resetUrl: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const subject = "Reset Password Akun TapTic Anda (Berlaku 15 Menit)";
+  const html = `<!DOCTYPE html>
+<html lang="id">
+<head><meta charset="utf-8" /></head>
+<body style="margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:500px;background-color:#ffffff;border-radius:20px;overflow:hidden;border:1px solid #e2e8f0;">
+          <tr>
+            <td style="background-color:#2563eb;padding:22px;text-align:center;color:#ffffff;">
+              <div style="font-size:18px;font-weight:800;">Permintaan Reset Password</div>
+              <div style="font-size:12px;opacity:0.9;margin-top:4px;">TapTic Card</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px;">
+              <p style="margin:0 0 12px;font-size:13px;line-height:1.6;">Halo <strong>${escapeHtml(opts.userName || "Pengguna")}</strong>,</p>
+              <p style="margin:0 0 18px;font-size:13px;line-height:1.6;color:#334155;">Kami menerima permintaan untuk mengatur ulang password akun TapTic Anda. Klik tombol di bawah ini untuk membuat password baru (tautan hanya berlaku <strong>15 menit</strong> dan hanya bisa dipakai sekali):</p>
+              <div style="text-align:center;margin:20px 0;">
+                <a href="${escapeHtml(opts.resetUrl)}" style="display:inline-block;background-color:#2563eb;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 26px;border-radius:12px;">Buat Password Baru</a>
+              </div>
+              <p style="margin:16px 0 0;font-size:11px;color:#64748b;line-height:1.5;">Jika Anda tidak merasa meminta reset password, abaikan saja email ini — password akun Anda tetap aman.</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  return sendSystemEmail({ to: opts.toEmail, subject, html });
+}

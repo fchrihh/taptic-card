@@ -435,6 +435,13 @@ export default function AdminPanel({
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <Link
+              href="/admin/subscriptions"
+              className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 sm:px-3 sm:text-sm"
+            >
+              <Crown className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              Omzet
+            </Link>
+            <Link
               href="/admin/users"
               className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 sm:px-3 sm:text-sm"
             >

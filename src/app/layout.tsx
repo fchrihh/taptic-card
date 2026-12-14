@@ -54,6 +54,7 @@ export const metadata: Metadata = {
     shortcut: "/icon-48.png",
     apple: [{ url: "/icon-192.png", sizes: "192x192", type: "image/png" }],
   },
+  manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",

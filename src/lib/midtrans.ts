@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
+import { isEmailConfigured, sendSubscriptionInvoiceEmail } from "@/lib/email";
 
 export type SubTargetPlan = "PRO" | "BUSINESS";
 export type SubBillingCycle = "MONTHLY" | "YEARLY";
@@ -226,7 +227,13 @@ export async function activateSubscriptionFromPayment(
       where: { orderId },
       include: {
         card: {
-          select: { id: true, plan: true, planExpiresAt: true },
+          select: {
+            id: true,
+            businessName: true,
+            plan: true,
+            planExpiresAt: true,
+            owner: { select: { name: true, email: true } },
+          },
         },
       },
     });
@@ -290,6 +297,15 @@ export async function activateSubscriptionFromPayment(
 
     const nextExpiresAt = new Date(baseMs + payment.durationDays * DAY_MS);
 
+    if (payment.promoCode) {
+      await tx.subscriptionVoucher
+        .updateMany({
+          where: { code: payment.promoCode },
+          data: { usedCount: { increment: 1 } },
+        })
+        .catch(() => {});
+    }
+
     const updatedCard = await tx.card.update({
       where: { id: payment.cardId },
       data: {
@@ -299,6 +315,23 @@ export async function activateSubscriptionFromPayment(
       },
       select: { plan: true, planExpiresAt: true },
     });
+
+    // Fire-and-forget official invoice email via Zoho Mail / Resend
+    if (payment.card.owner?.email && isEmailConfigured()) {
+      sendSubscriptionInvoiceEmail({
+        toEmail: payment.card.owner.email,
+        ownerName: payment.card.owner.name || "Owner",
+        businessName: payment.card.businessName || "TapTic Card",
+        orderId: payment.orderId,
+        plan: updatedCard.plan,
+        billingCycle: payment.billingCycle,
+        amount: payment.amount,
+        discountAmount: payment.discountAmount,
+        promoCode: payment.promoCode,
+        paymentType: paymentType || payment.paymentType,
+        expiresAt: updatedCard.planExpiresAt,
+      }).catch(() => {});
+    }
 
     return {
       activated: true,
