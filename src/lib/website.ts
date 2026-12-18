@@ -180,16 +180,16 @@ export const BLOCK_META: Record<
   WebsiteBlockType,
   { label: string; desc: string; emoji: string }
 > = {
-  hero: { label: "Hero Banner", desc: "Header utama dengan judul, gambar & 2 tombol aksi", emoji: "🏠" },
-  about: { label: "Tentang Kami", desc: "Cerita, visi & profil usaha dengan foto samping", emoji: "🏪" },
-  features: { label: "Keunggulan / Layanan", desc: "Grid poin keunggulan, fasilitas, atau paket jasa", emoji: "⭐" },
-  catalog: { label: "Katalog & Pesan", desc: "Daftar menu/produk/tarif + keranjang QRIS / WA", emoji: "🛍️" },
-  gallery: { label: "Galeri & Portofolio", desc: "Koleksi foto suasana, hasil karya, atau armada", emoji: "🖼️" },
-  testimonials: { label: "Testimoni & Review", desc: "Ulasan bintang 5 pelanggan + tombol Google Review", emoji: "💬" },
-  blog: { label: "Artikel & Promo", desc: "Pengumuman, berita, atau tips terbaru usaha Anda", emoji: "📝" },
-  faq: { label: "Tanya Jawab (FAQ)", desc: "Pertanyaan umum, syarat layanan, atau cara order", emoji: "❓" },
-  cta: { label: "Banner Ajakan (CTA)", desc: "Kotak warna kontras mencolok untuk konversi cepat", emoji: "🚀" },
-  contact: { label: "Kontak, Wi-Fi & Sosmed", desc: "WA, Google Maps, Multi Wi-Fi, Stamp, QRIS & Sosmed", emoji: "📍" },
+  hero: { label: "Hero Banner", desc: "Header utama dengan judul, gambar & 2 tombol aksi", emoji: "home" },
+  about: { label: "Tentang Kami", desc: "Cerita, visi & profil usaha dengan foto samping", emoji: "store" },
+  features: { label: "Keunggulan / Layanan", desc: "Grid poin keunggulan, fasilitas, atau paket jasa", emoji: "star" },
+  catalog: { label: "Katalog & Pesan", desc: "Daftar menu/produk/tarif + keranjang QRIS / WA", emoji: "shopping-bag" },
+  gallery: { label: "Galeri & Portofolio", desc: "Koleksi foto suasana, hasil karya, atau armada", emoji: "image" },
+  testimonials: { label: "Testimoni & Review", desc: "Ulasan bintang 5 pelanggan + tombol Google Review", emoji: "message" },
+  blog: { label: "Artikel & Promo", desc: "Pengumuman, berita, atau tips terbaru usaha Anda", emoji: "file-text" },
+  faq: { label: "Tanya Jawab (FAQ)", desc: "Pertanyaan umum, syarat layanan, atau cara order", emoji: "help" },
+  cta: { label: "Banner Ajakan (CTA)", desc: "Kotak warna kontras mencolok untuk konversi cepat", emoji: "rocket" },
+  contact: { label: "Kontak, Wi-Fi & Sosmed", desc: "WA, Google Maps, Multi Wi-Fi, Stamp, QRIS & Sosmed", emoji: "map-pin" },
 };
 
 export const THEME_PRESETS: Record<
@@ -294,7 +294,7 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateMeta[] = [
     id: "cafe",
     name: "Kafe & Coffee Shop",
     category: "Kuliner",
-    emoji: "☕",
+    emoji: "coffee",
     tagline: "Hangat & estetik untuk specialty coffee, roastery, dan ruang nongkrong.",
     accentSwatch: "#b45309",
     bgSwatch: "#fffbeb",
@@ -304,7 +304,7 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateMeta[] = [
     id: "warkop",
     name: "Warkop & Angkringan",
     category: "Kuliner",
-    emoji: "🍜",
+    emoji: "utensils",
     tagline: "Santai, akrab & merakyat untuk warkop modern, warmindo, dan angkringan.",
     accentSwatch: "#059669",
     bgSwatch: "#0b1120",
@@ -314,7 +314,7 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateMeta[] = [
     id: "resto",
     name: "Restoran & Kuliner",
     category: "Kuliner",
-    emoji: "🍽️",
+    emoji: "utensils",
     tagline: "Menggugah selera untuk rumah makan keluarga, seafood, dan katering.",
     accentSwatch: "#dc2626",
     bgSwatch: "#fff7ed",
@@ -324,7 +324,7 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateMeta[] = [
     id: "bakery",
     name: "Bakery, Kue & Hampers",
     category: "Kuliner",
-    emoji: "🎂",
+    emoji: "cake",
     tagline: "Manis & elegan untuk toko roti, custom cake, dessert box, dan pre-order hampers.",
     accentSwatch: "#db2777",
     bgSwatch: "#fff1f2",
@@ -334,7 +334,7 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateMeta[] = [
     id: "barbershop",
     name: "Barbershop & Grooming",
     category: "Gaya Hidup",
-    emoji: "💈",
+    emoji: "scissors",
     tagline: "Maskulin luxury dark & gold untuk barbershop, gentleman cut, dan pomade shop.",
     accentSwatch: "#d97706",
     bgSwatch: "#0b1120",
@@ -344,7 +344,7 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateMeta[] = [
     id: "salon",
     name: "Salon, Spa & Kecantikan",
     category: "Gaya Hidup",
-    emoji: "💆‍♀️",
+    emoji: "heart",
     tagline: "Anggun & menenangkan untuk beauty clinic, nail art, eyelash, dan refleksi.",
     accentSwatch: "#e11d48",
     bgSwatch: "#fff1f2",
@@ -354,7 +354,7 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateMeta[] = [
     id: "shop",
     name: "UMKM & Toko Retail",
     category: "Retail & UMKM",
-    emoji: "🛍️",
+    emoji: "shopping-bag",
     tagline: "Bersih & terpercaya untuk toko oleh-oleh, fashion, aksesoris, dan produk UMKM.",
     accentSwatch: "#2563eb",
     bgSwatch: "#ffffff",
@@ -364,7 +364,7 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateMeta[] = [
     id: "rental",
     name: "Jasa Sewa & Rental",
     category: "Jasa & Rental",
-    emoji: "🚗",
+    emoji: "car",
     tagline: "Khusus rental mobil/motor, sewa kamera, alat camping, sound system, & kostum.",
     accentSwatch: "#0284c7",
     bgSwatch: "#f8fafc",
@@ -374,7 +374,7 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateMeta[] = [
     id: "agency",
     name: "Jasa Profesional & Agency",
     category: "Jasa & Rental",
-    emoji: "💼",
+    emoji: "briefcase",
     tagline: "Modern & kredibel untuk agency digital, konsultan, arsitek, IT, dan fotografer.",
     accentSwatch: "#4f46e5",
     bgSwatch: "#090d16",
@@ -384,7 +384,7 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateMeta[] = [
     id: "bengkel",
     name: "Bengkel & Cuci Kendaraan",
     category: "Jasa & Rental",
-    emoji: "🔧",
+    emoji: "wrench",
     tagline: "Tegas & informatif untuk bengkel motor/mobil, detailing, variasi, & car wash.",
     accentSwatch: "#ea580c",
     bgSwatch: "#0b1120",
@@ -394,7 +394,7 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateMeta[] = [
     id: "laundry",
     name: "Laundry & Cuci Sepatu",
     category: "Jasa & Rental",
-    emoji: "🧺",
+    emoji: "shirt",
     tagline: "Segar & rapi untuk laundry kiloan/satuan, dry clean, dan shoes care.",
     accentSwatch: "#0891b2",
     bgSwatch: "#ffffff",
@@ -404,7 +404,7 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateMeta[] = [
     id: "homestay",
     name: "Kos, Villa & Penginapan",
     category: "Gaya Hidup",
-    emoji: "🏡",
+    emoji: "bed",
     tagline: "Nyaman & asri untuk kos eksklusif, guest house, homestay, dan sewa villa.",
     accentSwatch: "#059669",
     bgSwatch: "#f0fdf4",
@@ -465,9 +465,9 @@ export function createNewBlock(type: WebsiteBlockType): WebsiteBlock {
         title: "Kenapa Memilih Kami?",
         subtitle: "Keunggulan yang selalu kami jaga setiap hari.",
         items: [
-          { icon: "⚡", title: "Respon & Layanan Cepat", desc: "Pesanan diproses langsung dengan ramah tanpa antre panjang." },
-          { icon: "🏆", title: "Kualitas Terjamin", desc: "Menggunakan standar terbaik demi kepuasan pelanggan." },
-          { icon: "💳", title: "Pembayaran Mudah", desc: "Mendukung QRIS, transfer bank, maupun pembayaran tunai." },
+          { icon: "zap", title: "Respon & Layanan Cepat", desc: "Pesanan diproses langsung dengan ramah tanpa antre panjang." },
+          { icon: "award", title: "Kualitas Terjamin", desc: "Menggunakan standar terbaik demi kepuasan pelanggan." },
+          { icon: "credit-card", title: "Pembayaran Mudah", desc: "Mendukung QRIS, transfer bank, maupun pembayaran tunai." },
         ],
       };
     case "catalog":
@@ -595,7 +595,7 @@ export function buildTemplateConfig(
           {
             ...createNewBlock("hero"),
             layout: "split",
-            badge: "☕ Specialty Coffee & Pastry",
+            badge: "Specialty Coffee & Pastry",
             title: name,
             subtitle:
               tagline ||
@@ -610,9 +610,9 @@ export function buildTemplateConfig(
             title: "Pengalaman Ngopi Terbaik",
             subtitle: "Dirancang untuk kenyamanan Anda dari tegukan pertama.",
             items: [
-              { icon: "🫘", title: "100% Arabika Pilihan", desc: "Disangrai segar dengan profil rasa seimbang dan konsisten." },
-              { icon: "📶", title: "High-Speed Wi-Fi & Colokan", desc: "Nyaman untuk WFC, tugas kuliah, maupun meeting santai." },
-              { icon: "📲", title: "Self-Order dari Meja", desc: "Pesan & bayar pakai QRIS langsung dari meja tanpa perlu antre." },
+              { icon: "coffee", title: "100% Arabika Pilihan", desc: "Disangrai segar dengan profil rasa seimbang dan konsisten." },
+              { icon: "wifi", title: "High-Speed Wi-Fi & Colokan", desc: "Nyaman untuk WFC, tugas kuliah, maupun meeting santai." },
+              { icon: "credit-card", title: "Self-Order dari Meja", desc: "Pesan & bayar pakai QRIS langsung dari meja tanpa perlu antre." },
             ],
           } as FeaturesBlock,
           {
@@ -653,7 +653,7 @@ export function buildTemplateConfig(
           {
             ...createNewBlock("hero"),
             layout: "center",
-            badge: "🔥 Tongkrongan Asik • Harga Merakyat",
+            badge: "Tongkrongan Asik • Harga Merakyat",
             title: name,
             subtitle:
               tagline ||
@@ -668,9 +668,9 @@ export function buildTemplateConfig(
             title: "Kenapa Wajib Nongkrong di Sini?",
             subtitle: "Murah, kenyang, betah berjam-jam!",
             items: [
-              { icon: "🍜", title: "Menu Lengkap & Ramah Kantong", desc: "Mulai dari kopi saset/tubruk, susu jahe, Indomie spesial, sampai nasi kucing & sate-satean." },
-              { icon: "⚡", title: "Free Wi-Fi Anti Lemot", desc: "Mabar Mobile Legends, streaming bola, atau nugas malam lancar jaya." },
-              { icon: "🌙", title: "Buka Sampai Larut", desc: "Siap menemani obrolan malam, nobar, dan kumpul komunitas." },
+              { icon: "utensils", title: "Menu Lengkap & Ramah Kantong", desc: "Mulai dari kopi saset/tubruk, susu jahe, Indomie spesial, sampai nasi kucing & sate-satean." },
+              { icon: "zap", title: "Free Wi-Fi Anti Lemot", desc: "Mabar Mobile Legends, streaming bola, atau nugas malam lancar jaya." },
+              { icon: "clock", title: "Buka Sampai Larut", desc: "Siap menemani obrolan malam, nobar, dan kumpul komunitas." },
             ],
           } as FeaturesBlock,
           {
@@ -711,7 +711,7 @@ export function buildTemplateConfig(
           {
             ...createNewBlock("hero"),
             layout: "split",
-            badge: "🍽️ Cita Rasa Otentik & Higienis",
+            badge: "Cita Rasa Otentik & Higienis",
             title: name,
             subtitle:
               tagline ||
@@ -731,9 +731,9 @@ export function buildTemplateConfig(
             title: "Standar Kualitas Dapur Kami",
             subtitle: "Kelezatan dan kebersihan adalah prioritas nomor satu.",
             items: [
-              { icon: "🥘", title: "Bahan Segar Setiap Hari", desc: "Raup bahan baku segar harian langsung dari pemasok terpilih." },
-              { icon: "👨‍👩‍👧‍👦", title: "Ruang Nyaman Keluarga", desc: "Area makan bersih, luas, ramah anak, dan tersedia musala/parkir." },
-              { icon: "🍱", title: "Terima Nasi Box & Katering", desc: "Siap melayani pesanan rapat kantor, syukuran, dan acara besar." },
+              { icon: "utensils", title: "Bahan Segar Setiap Hari", desc: "Raup bahan baku segar harian langsung dari pemasok terpilih." },
+              { icon: "users", title: "Ruang Nyaman Keluarga", desc: "Area makan bersih, luas, ramah anak, dan tersedia musala/parkir." },
+              { icon: "package", title: "Terima Nasi Box & Katering", desc: "Siap melayani pesanan rapat kantor, syukuran, dan acara besar." },
             ],
           } as FeaturesBlock,
           createNewBlock("about"),
@@ -763,7 +763,7 @@ export function buildTemplateConfig(
           {
             ...createNewBlock("hero"),
             layout: "split",
-            badge: "🎂 Freshly Baked with Love",
+            badge: "Freshly Baked with Love",
             title: name,
             subtitle:
               tagline ||
@@ -783,9 +783,9 @@ export function buildTemplateConfig(
             title: "Keistimewaan Produk Kami",
             subtitle: "Dibuat dari butter & cokelat premium pilihan.",
             items: [
-              { icon: "🧈", title: "Bahan Premium Halal", desc: "Tanpa bahan pengawet buatan, aman dan lezat untuk seluruh keluarga." },
-              { icon: "🎨", title: "Bisa Request Desain", desc: "Bebas pilih tema, warna, dan ucapan untuk kue ulang tahun & anniversary." },
-              { icon: "🎁", title: "Packaging Eksklusif", desc: "Kemasan rapi + kartu ucapan gratis, siap dikirim sebagai hadiah." },
+              { icon: "award", title: "Bahan Premium Halal", desc: "Tanpa bahan pengawet buatan, aman dan lezat untuk seluruh keluarga." },
+              { icon: "palette", title: "Bisa Request Desain", desc: "Bebas pilih tema, warna, dan ucapan untuk kue ulang tahun & anniversary." },
+              { icon: "gift", title: "Packaging Eksklusif", desc: "Kemasan rapi + kartu ucapan gratis, siap dikirim sebagai hadiah." },
             ],
           } as FeaturesBlock,
           createNewBlock("gallery"),
@@ -815,7 +815,7 @@ export function buildTemplateConfig(
           {
             ...createNewBlock("hero"),
             layout: "overlay",
-            badge: "💈 GENTLEMEN GROOMING & BARBERSHOP",
+            badge: "GENTLEMEN GROOMING & BARBERSHOP",
             title: name,
             subtitle:
               tagline ||
@@ -830,9 +830,9 @@ export function buildTemplateConfig(
             title: "Standar Grooming Kelas Atas",
             subtitle: "Lebih dari sekadar potong rambut — pengalaman rileks & tampil percaya diri.",
             items: [
-              { icon: "✂️", title: "Senior Barber Berpengalaman", desc: "Konsultasi gaya rambut sesuai bentuk wajah & tekstur rambut Anda." },
-              { icon: "🧴", title: "Alat Steril & Handuk Hangat", desc: "Peralatan selalu disterilisasi, lengkap dengan keramas & pijat kepala." },
-              { icon: "🏆", title: "Kartu Stamp Member", desc: "Kumpulkan stamp tiap cukur untuk klaim potong rambut atau pomade gratis!" },
+              { icon: "scissors", title: "Senior Barber Berpengalaman", desc: "Konsultasi gaya rambut sesuai bentuk wajah & tekstur rambut Anda." },
+              { icon: "shield", title: "Alat Steril & Handuk Hangat", desc: "Peralatan selalu disterilisasi, lengkap dengan keramas & pijat kepala." },
+              { icon: "award", title: "Kartu Stamp Member", desc: "Kumpulkan stamp tiap cukur untuk klaim potong rambut atau pomade gratis!" },
             ],
           } as FeaturesBlock,
           {
@@ -878,7 +878,7 @@ export function buildTemplateConfig(
           {
             ...createNewBlock("hero"),
             layout: "split",
-            badge: "🌸 Beauty, Hair, Nail & Wellness",
+            badge: "Beauty, Hair, Nail & Wellness",
             title: name,
             subtitle:
               tagline ||
@@ -893,9 +893,9 @@ export function buildTemplateConfig(
             title: "Sentuhan Terbaik untuk Kecantikan Anda",
             subtitle: "Ruang privat nyaman, produk original BPOM, dan terapis ramah.",
             items: [
-              { icon: "💆‍♀️", title: "Terapis Terlatih & Ramah", desc: "Ditangani langsung oleh beautician & hairstylist berpengalaman." },
-              { icon: "🌸", title: "Produk Resmi & Aman", desc: "Menggunakan rangkaian produk berkualitas tinggi yang aman untuk kulit." },
-              { icon: "💎", title: "Ruang Nyaman & Privasi", desc: "Tersedia area khusus wanita/hijab friendly yang tenang dan bersih." },
+              { icon: "heart", title: "Terapis Terlatih & Ramah", desc: "Ditangani langsung oleh beautician & hairstylist berpengalaman." },
+              { icon: "heart", title: "Produk Resmi & Aman", desc: "Menggunakan rangkaian produk berkualitas tinggi yang aman untuk kulit." },
+              { icon: "award", title: "Ruang Nyaman & Privasi", desc: "Tersedia area khusus wanita/hijab friendly yang tenang dan bersih." },
             ],
           } as FeaturesBlock,
           {
@@ -922,7 +922,7 @@ export function buildTemplateConfig(
           {
             ...createNewBlock("hero"),
             layout: "split",
-            badge: "🚗 Unit Terawat • Proses Cepat • Harga Jujur",
+            badge: "Unit Terawat • Proses Cepat • Harga Jujur",
             title: name,
             subtitle:
               tagline ||
@@ -937,9 +937,9 @@ export function buildTemplateConfig(
             title: "Keunggulan Layanan Sewa Kami",
             subtitle: "Kemudahan dan keamanan penyewa selalu kami utamakan.",
             items: [
-              { icon: "✅", title: "Unit Bersih & Terawat", desc: "Setiap unit dicek menyeluruh dan dibersihkan sebelum diserahkan ke pelanggan." },
-              { icon: "🚀", title: "Syarat Mudah & Transparan", desc: "Tanpa biaya tersembunyi, durasi fleksibel 12 jam / 24 jam / mingguan." },
-              { icon: "📍", title: "Layanan Antar-Jemput", desc: "Siap antar-jemput unit ke stasiun, bandara, hotel, atau rumah Anda." },
+              { icon: "check", title: "Unit Bersih & Terawat", desc: "Setiap unit dicek menyeluruh dan dibersihkan sebelum diserahkan ke pelanggan." },
+              { icon: "rocket", title: "Syarat Mudah & Transparan", desc: "Tanpa biaya tersembunyi, durasi fleksibel 12 jam / 24 jam / mingguan." },
+              { icon: "map-pin", title: "Layanan Antar-Jemput", desc: "Siap antar-jemput unit ke stasiun, bandara, hotel, atau rumah Anda." },
             ],
           } as FeaturesBlock,
           {
@@ -981,7 +981,7 @@ export function buildTemplateConfig(
           {
             ...createNewBlock("hero"),
             layout: "center",
-            badge: "💼 Solusi Profesional & Terukur",
+            badge: "Solusi Profesional & Terukur",
             title: name,
             subtitle:
               tagline ||
@@ -996,9 +996,9 @@ export function buildTemplateConfig(
             title: "Mengapa Klien Memilih Kami",
             subtitle: "Kombinasi keahlian teknis, komunikasi responsif, dan garansi kualitas.",
             items: [
-              { icon: "🎯", title: "Strategi Tepat Sasaran", desc: "Solusi disesuaikan dengan kebutuhan spesifik dan target ROI bisnis Anda." },
-              { icon: "⏱️", title: "On-Time Delivery", desc: "Timeline kerja jelas dan terukur dengan laporan progres berkala." },
-              { icon: "🛡️", title: "Garansi & Support Penuh", desc: "Pendampingan purna-layanan agar hasil berjalan optimal tanpa kendala." },
+              { icon: "target", title: "Strategi Tepat Sasaran", desc: "Solusi disesuaikan dengan kebutuhan spesifik dan target ROI bisnis Anda." },
+              { icon: "clock", title: "On-Time Delivery", desc: "Timeline kerja jelas dan terukur dengan laporan progres berkala." },
+              { icon: "shield", title: "Garansi & Support Penuh", desc: "Pendampingan purna-layanan agar hasil berjalan optimal tanpa kendala." },
             ],
           } as FeaturesBlock,
           {
@@ -1031,7 +1031,7 @@ export function buildTemplateConfig(
           {
             ...createNewBlock("hero"),
             layout: "overlay",
-            badge: "🔧 SERVIS, DETAILING & PERAWATAN KENDARAAN",
+            badge: "SERVIS, DETAILING & PERAWATAN KENDARAAN",
             title: name,
             subtitle:
               tagline ||
@@ -1046,9 +1046,9 @@ export function buildTemplateConfig(
             title: "Jaminan Bengkel Kami",
             subtitle: "Transparan soal biaya & sparepart sebelum pengerjaan dimulai.",
             items: [
-              { icon: "🔩", title: "Sparepart Original & Jujur", desc: "Estimasi biaya dijelaskan di awal, tidak ada ganti part tanpa persetujuan Anda." },
-              { icon: "👨‍🔧", title: "Teknisi Ahli & Teliti", desc: "Pengecekan menyeluruh dengan peralatan modern dan standar SOP ketat." },
-              { icon: "🛋️", title: "Ruang Tunggu Nyaman + Wi-Fi", desc: "Tunggu kendaraan selesai sambil ngopi dengan akses Wi-Fi gratis." },
+              { icon: "wrench", title: "Sparepart Original & Jujur", desc: "Estimasi biaya dijelaskan di awal, tidak ada ganti part tanpa persetujuan Anda." },
+              { icon: "wrench", title: "Teknisi Ahli & Teliti", desc: "Pengecekan menyeluruh dengan peralatan modern dan standar SOP ketat." },
+              { icon: "sofa", title: "Ruang Tunggu Nyaman + Wi-Fi", desc: "Tunggu kendaraan selesai sambil ngopi dengan akses Wi-Fi gratis." },
             ],
           } as FeaturesBlock,
           {
@@ -1075,7 +1075,7 @@ export function buildTemplateConfig(
           {
             ...createNewBlock("hero"),
             layout: "split",
-            badge: "🧺 Bersih • Wangi Tahan Lama • Rapi",
+            badge: "Bersih • Wangi Tahan Lama • Rapi",
             title: name,
             subtitle:
               tagline ||
@@ -1090,9 +1090,9 @@ export function buildTemplateConfig(
             title: "Standar Kebersihan Laundry Kami",
             subtitle: "Pakaian kesayangan Anda dicuci higienis dan tepat waktu.",
             items: [
-              { icon: "🫧", title: "1 Mesin 1 Pelanggan", desc: "Cucian tidak pernah dicampur dengan milik orang lain, 100% higienis." },
-              { icon: "⚡", title: "Tersedia Express 3–6 Jam", desc: "Butuh pakaian bersih mendadak? Layanan kilat siap menyelamatkan hari Anda." },
-              { icon: "🛵", title: "Antar-Jemput Gratis", desc: "Tinggal kirim shareloc via WhatsApp, kurir kami jemput & antar kembali." },
+              { icon: "shield", title: "1 Mesin 1 Pelanggan", desc: "Cucian tidak pernah dicampur dengan milik orang lain, 100% higienis." },
+              { icon: "zap", title: "Tersedia Express 3–6 Jam", desc: "Butuh pakaian bersih mendadak? Layanan kilat siap menyelamatkan hari Anda." },
+              { icon: "truck", title: "Antar-Jemput Gratis", desc: "Tinggal kirim shareloc via WhatsApp, kurir kami jemput & antar kembali." },
             ],
           } as FeaturesBlock,
           {
@@ -1126,7 +1126,7 @@ export function buildTemplateConfig(
           {
             ...createNewBlock("hero"),
             layout: "split",
-            badge: "🏡 Hunian & Penginapan Nyaman Strategis",
+            badge: "Hunian & Penginapan Nyaman Strategis",
             title: name,
             subtitle:
               tagline ||
@@ -1141,9 +1141,9 @@ export function buildTemplateConfig(
             title: "Fasilitas Unggulan Properti",
             subtitle: "Semua yang Anda butuhkan untuk tinggal dengan nyaman.",
             items: [
-              { icon: "🛏️", title: "Full Furnished & AC", desc: "Kasur empuk berkualitas, kamar mandi dalam bersih, air hangat, dan AC dingin." },
-              { icon: "📶", title: "High-Speed Wi-Fi Tiap Lantai", desc: "Jaringan Wi-Fi stabil di setiap area kamar untuk kerja maupun hiburan." },
-              { icon: "🔒", title: "Keamanan CCTV & Parkir Luas", desc: "Akses aman 24 jam dengan CCTV dan area parkir motor/mobil memadai." },
+              { icon: "bed", title: "Full Furnished & AC", desc: "Kasur empuk berkualitas, kamar mandi dalam bersih, air hangat, dan AC dingin." },
+              { icon: "wifi", title: "High-Speed Wi-Fi Tiap Lantai", desc: "Jaringan Wi-Fi stabil di setiap area kamar untuk kerja maupun hiburan." },
+              { icon: "lock", title: "Keamanan CCTV & Parkir Luas", desc: "Akses aman 24 jam dengan CCTV dan area parkir motor/mobil memadai." },
             ],
           } as FeaturesBlock,
           {
@@ -1175,7 +1175,7 @@ export function buildTemplateConfig(
           {
             ...createNewBlock("hero"),
             layout: "split",
-            badge: "🛍️ Toko Resmi & Terpercaya",
+            badge: "Toko Resmi & Terpercaya",
             title: name,
             subtitle:
               tagline ||
@@ -1190,9 +1190,9 @@ export function buildTemplateConfig(
             title: "Kenapa Belanja di Toko Kami?",
             subtitle: "Jaminan produk asli dan pelayanan cepat untuk Anda.",
             items: [
-              { icon: "✅", title: "100% Produk Berkualitas", desc: "Setiap produk melewati pengecekan kualitas sebelum sampai ke tangan Anda." },
-              { icon: "🚚", title: "Pengiriman Cepat & Aman", desc: "Melayani ambil di toko, kurir instan dalam kota, maupun ekspedisi luar kota." },
-              { icon: "💳", title: "Pembayaran Lengkap", desc: "Bayar praktis pakai QRIS, transfer bank, atau tunai di kasir." },
+              { icon: "check", title: "100% Produk Berkualitas", desc: "Setiap produk melewati pengecekan kualitas sebelum sampai ke tangan Anda." },
+              { icon: "truck", title: "Pengiriman Cepat & Aman", desc: "Melayani ambil di toko, kurir instan dalam kota, maupun ekspedisi luar kota." },
+              { icon: "credit-card", title: "Pembayaran Lengkap", desc: "Bayar praktis pakai QRIS, transfer bank, atau tunai di kasir." },
             ],
           } as FeaturesBlock,
           createNewBlock("catalog"),

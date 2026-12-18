@@ -17,6 +17,14 @@ import {
   Award,
   ChefHat,
   Zap,
+  Coffee,
+  Utensils,
+  Scissors,
+  Stethoscope,
+  Building2,
+  Wrench,
+  Camera,
+  CakeSlice,
 } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { getAppBaseUrl } from "@/lib/utils";
@@ -51,15 +59,15 @@ const HOME_FAQS = [
 ];
 
 const USE_CASES = [
-  "☕ Kafe & Coffee Shop",
-  "🍽️ Restoran & Warung Makan",
-  "💈 Barbershop & Salon",
-  "🏥 Klinik & Apotek",
-  "🛍️ Toko Retail & Butik",
-  "🏨 Hotel & Villa",
-  "🔧 Bengkel & Cuci Mobil",
-  "📸 Studio & Agency Jasa",
-  "🧁 Bakery & Dessert Shop",
+  { icon: <Coffee className="h-3.5 w-3.5 text-amber-700" />, label: "Kafe & Coffee Shop" },
+  { icon: <Utensils className="h-3.5 w-3.5 text-orange-600" />, label: "Restoran & Warung Makan" },
+  { icon: <Scissors className="h-3.5 w-3.5 text-slate-700" />, label: "Barbershop & Salon" },
+  { icon: <Stethoscope className="h-3.5 w-3.5 text-emerald-600" />, label: "Klinik & Apotek" },
+  { icon: <ShoppingBag className="h-3.5 w-3.5 text-blue-600" />, label: "Toko Retail & Butik" },
+  { icon: <Building2 className="h-3.5 w-3.5 text-indigo-600" />, label: "Hotel & Villa" },
+  { icon: <Wrench className="h-3.5 w-3.5 text-slate-600" />, label: "Bengkel & Cuci Mobil" },
+  { icon: <Camera className="h-3.5 w-3.5 text-slate-700" />, label: "Studio & Agency Jasa" },
+  { icon: <CakeSlice className="h-3.5 w-3.5 text-rose-600" />, label: "Bakery & Dessert Shop" },
 ];
 
 const FEATURES = [
@@ -297,12 +305,13 @@ export default async function HomePage() {
       {/* Infinite Smooth Use-Case Marquee Strip */}
       <div className="relative w-full max-w-full overflow-hidden border-y border-slate-200/80 bg-slate-50/80 py-3.5">
         <div className="flex w-max animate-marquee items-center gap-4">
-          {[...USE_CASES, ...USE_CASES].map((label, i) => (
+          {[...USE_CASES, ...USE_CASES].map((item, i) => (
             <span
               key={i}
-              className="inline-flex shrink-0 items-center rounded-full border border-slate-200 bg-white px-4 py-1.5 text-xs font-bold text-slate-700 shadow-2xs"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-1.5 text-xs font-bold text-slate-700 shadow-2xs"
             >
-              {label}
+              {item.icon}
+              {item.label}
             </span>
           ))}
         </div>

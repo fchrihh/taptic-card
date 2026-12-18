@@ -5,6 +5,7 @@ import {
   Search,
   RefreshCw,
   Clock,
+  FileText,
   Utensils,
   ShoppingBag,
   CheckCircle2,
@@ -261,8 +262,9 @@ export default function PosOrdersBoard({
         </ul>
 
         {order.notes && (
-          <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900">
-            📝 {order.notes}
+          <div className="mt-2 flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900">
+            <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
+            <span>{order.notes}</span>
           </div>
         )}
 
@@ -362,7 +364,7 @@ export default function PosOrdersBoard({
             <a
               href={`https://wa.me/${wa}?text=${encodeURIComponent(
                 `Halo ${order.customerName}, pesanan ${order.orderCode} di ${card.businessName}: ${
-                  order.status === "READY" ? "sudah siap! 🎉" : "sedang kami proses."
+                  order.status === "READY" ? "sudah siap diambil." : "sedang kami proses."
                 }`
               )}`}
               target="_blank"

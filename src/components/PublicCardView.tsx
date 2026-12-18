@@ -24,6 +24,7 @@ import {
   ShoppingCart,
   Utensils,
   Loader2,
+  Info,
 } from "lucide-react";
 import { buildWifiQrPayload, formatRupiah, getAppBaseUrl, normalizeWhatsApp } from "@/lib/utils";
 import { calcTotals } from "@/lib/pos";
@@ -1277,10 +1278,13 @@ export default function PublicCardView({ card }: { card: PublicCardData }) {
                   </button>
                 </div>
                 {paymentMethod === "QRIS" && card.enableUniqueCode && (
-                  <p className="mt-2 rounded-xl border border-blue-100 bg-blue-50/70 px-3 py-2 text-[11px] leading-relaxed text-blue-800">
-                    ℹ️ <strong>Info Pembayaran QRIS:</strong> Total bayar akan otomatis ditambahkan{" "}
-                    <strong>kode unik acak Rp 1–99</strong> (biaya verifikasi sistem) agar kasir
-                    dapat langsung mengenali pesanan Anda secara akurat saat antrean ramai.
+                  <p className="mt-2 flex items-start gap-2 rounded-xl border border-blue-100 bg-blue-50/70 px-3 py-2 text-[11px] leading-relaxed text-blue-800">
+                    <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
+                    <span>
+                      <strong>Info Pembayaran QRIS:</strong> Total bayar akan otomatis ditambahkan{" "}
+                      <strong>kode unik acak Rp 1–99</strong> (biaya verifikasi sistem) agar kasir
+                      dapat langsung mengenali pesanan Anda secara akurat saat antrean ramai.
+                    </span>
                   </p>
                 )}
               </div>

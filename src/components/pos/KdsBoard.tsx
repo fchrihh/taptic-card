@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChefHat,
   Clock,
+  FileText,
   Loader2,
   Maximize2,
   RefreshCw,
@@ -244,8 +245,9 @@ export default function KdsBoard({
                       </ul>
 
                       {o.notes && (
-                        <div className="mt-2.5 rounded-xl bg-amber-400/20 px-3 py-2 text-xs font-bold text-amber-200 ring-1 ring-amber-400/40">
-                          📝 {o.notes}
+                        <div className="mt-2.5 flex items-start gap-1.5 rounded-xl bg-amber-400/20 px-3 py-2 text-xs font-bold text-amber-200 ring-1 ring-amber-400/40">
+                          <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <span>{o.notes}</span>
                         </div>
                       )}
 
@@ -335,8 +337,9 @@ export default function KdsBoard({
                       </ul>
 
                       {o.notes && (
-                        <div className="mt-2.5 rounded-xl bg-amber-400/20 px-3 py-2 text-xs font-bold text-amber-200 ring-1 ring-amber-400/40">
-                          📝 {o.notes}
+                        <div className="mt-2.5 flex items-start gap-1.5 rounded-xl bg-amber-400/20 px-3 py-2 text-xs font-bold text-amber-200 ring-1 ring-amber-400/40">
+                          <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <span>{o.notes}</span>
                         </div>
                       )}
 
@@ -351,7 +354,7 @@ export default function KdsBoard({
                         ) : (
                           <CheckCircle2 className="h-5 w-5" />
                         )}
-                        SIAP DISAJIKAN ✓
+                        SIAP DISAJIKAN
                       </button>
                     </div>
                   );

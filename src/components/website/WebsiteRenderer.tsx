@@ -24,7 +24,9 @@ import {
   Loader2,
   ChevronDown,
   BookOpen,
+  Info,
 } from "lucide-react";
+import SiteIcon from "./SiteIcon";
 import type { PublicCardData } from "@/components/PublicCardView";
 import type { WifiNetworkItem } from "@/lib/wifi";
 import type { BlogPostItem, WebsiteConfig } from "@/lib/website";
@@ -729,7 +731,12 @@ export default function WebsiteRenderer({
                 <div className="grid gap-4 @sm:grid-cols-2 @lg:grid-cols-3">
                   {block.items.map((item, idx) => (
                     <div key={idx} className={`rounded-2xl border p-5 shadow-xs ${cardBg}`}>
-                      <div className="mb-3 text-2xl">{item.icon || "⭐"}</div>
+                      <div
+                        className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl"
+                        style={{ backgroundColor: `${primary}1a`, color: primary }}
+                      >
+                        <SiteIcon name={item.icon || "star"} className="h-5 w-5" />
+                      </div>
                       <h3 className="text-base font-bold">{item.title}</h3>
                       <p className={`mt-1.5 text-xs leading-relaxed ${textMuted}`}>{item.desc}</p>
                     </div>
@@ -1548,8 +1555,11 @@ export default function WebsiteRenderer({
                 </button>
               </div>
               {paymentMethod === "QRIS" && card.enableUniqueCode && (
-                <p className="rounded-xl bg-blue-50 px-3 py-2 text-[11px] text-blue-800">
-                  ℹ️ Pembayaran QRIS ditambah kode unik acak Rp 1–99 untuk verifikasi otomatis kasir.
+                <p className="flex items-start gap-2 rounded-xl bg-blue-50 px-3 py-2 text-[11px] text-blue-800">
+                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
+                  <span>
+                    Pembayaran QRIS ditambah kode unik acak Rp 1–99 untuk verifikasi otomatis kasir.
+                  </span>
                 </p>
               )}
               <button

@@ -173,9 +173,9 @@ export default function PosApp({
           if (newlyPaidClaim.length > 0) {
             const first = newlyPaidClaim[0];
             showToast(
-              `✅ Pelanggan ${first.customerName} (${first.orderCode} • ${rp(
+              `Pelanggan ${first.customerName} (${first.orderCode} • ${rp(
                 first.totalAmount
-              )}) SUDAH BAYAR! Klik untuk cek & verifikasi →`,
+              )}) sudah konfirmasi bayar — klik untuk cek & verifikasi`,
               "alert"
             );
             lastChimeRef.current = Date.now();
@@ -193,7 +193,7 @@ export default function PosApp({
           if (fresh.length > 0) {
             const first = fresh[0];
             showToast(
-              `🔔 Pesanan baru ${first.orderCode}${first.tableNumber ? ` • Meja ${first.tableNumber}` : ""} • ${rp(
+              `Pesanan baru ${first.orderCode}${first.tableNumber ? ` • Meja ${first.tableNumber}` : ""} • ${rp(
                 first.totalAmount
               )}${fresh.length > 1 ? ` (+${fresh.length - 1} lainnya)` : ""}`,
               "alert"

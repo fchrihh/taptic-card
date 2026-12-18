@@ -26,7 +26,13 @@ import {
   Globe,
   LayoutTemplate,
   Star,
+  Pencil,
+  Coffee,
+  Scissors,
+  Car,
+  ShoppingBag,
 } from "lucide-react";
+import SiteIcon, { FEATURE_ICON_OPTIONS } from "./SiteIcon";
 import type { PublicCardData } from "@/components/PublicCardView";
 import {
   BLOCK_META,
@@ -450,24 +456,24 @@ export default function WebsiteBuilder({
         <button
           type="button"
           onClick={() => setMobileMode("editor")}
-          className={`py-2.5 text-xs font-extrabold ${
+          className={`inline-flex items-center justify-center gap-1.5 py-2.5 text-xs font-extrabold ${
             mobileMode === "editor"
               ? "border-b-2 border-blue-600 text-blue-600"
               : "text-slate-500"
           }`}
         >
-          ✏️ Editor ({config.blocks.length} Blok)
+          <Pencil className="h-3.5 w-3.5" /> Editor ({config.blocks.length} Blok)
         </button>
         <button
           type="button"
           onClick={() => setMobileMode("preview")}
-          className={`py-2.5 text-xs font-extrabold ${
+          className={`inline-flex items-center justify-center gap-1.5 py-2.5 text-xs font-extrabold ${
             mobileMode === "preview"
               ? "border-b-2 border-blue-600 text-blue-600"
               : "text-slate-500"
           }`}
         >
-          👁️ Preview Langsung
+          <Eye className="h-3.5 w-3.5" /> Preview Langsung
         </button>
       </div>
 
@@ -861,7 +867,9 @@ export default function WebsiteBuilder({
                             onClick={() => selectBlock(selected ? null : block.id, !selected)}
                             className="flex min-w-0 flex-1 items-center gap-2 text-left"
                           >
-                            <span className="text-base">{meta.emoji}</span>
+                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-700">
+                              <SiteIcon name={meta.emoji} className="h-3.5 w-3.5" />
+                            </span>
                             <span className="truncate text-xs font-extrabold text-slate-800">
                               {meta.label}
                             </span>
@@ -968,7 +976,7 @@ export default function WebsiteBuilder({
                                       b.type === "hero" ? { ...b, badge: e.target.value } : b
                                     )
                                   }
-                                  placeholder="Label atas (contoh: ☕ Freshly Made)"
+                                  placeholder="Label atas (contoh: Specialty Coffee & Roastery)"
                                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
                                 />
                                 <input
@@ -1207,20 +1215,31 @@ export default function WebsiteBuilder({
                                 {selectedBlock.items.map((it, i) => (
                                   <div key={i} className="space-y-1.5 rounded-xl bg-slate-50 p-2.5">
                                     <div className="flex gap-1.5">
-                                      <input
-                                        type="text"
-                                        value={it.icon}
-                                        onChange={(e) =>
-                                          updateBlock(selectedBlock.id, (b) => {
-                                            if (b.type !== "features") return b;
-                                            const items = [...b.items];
-                                            items[i] = { ...items[i], icon: e.target.value };
-                                            return { ...b, items };
-                                          })
-                                        }
-                                        title="Ikon Emoji"
-                                        className="w-11 rounded-lg border border-slate-300 bg-white px-1.5 py-1 text-center text-sm"
-                                      />
+                                      <div className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-1.5 py-1">
+                                        <SiteIcon name={it.icon} className="h-3.5 w-3.5 shrink-0 text-slate-600" />
+                                        <select
+                                          value={it.icon}
+                                          onChange={(e) =>
+                                            updateBlock(selectedBlock.id, (b) => {
+                                              if (b.type !== "features") return b;
+                                              const items = [...b.items];
+                                              items[i] = { ...items[i], icon: e.target.value };
+                                              return { ...b, items };
+                                            })
+                                          }
+                                          aria-label="Pilih Ikon"
+                                          className="w-20 bg-transparent text-[11px] font-semibold text-slate-700 outline-none"
+                                        >
+                                          {!FEATURE_ICON_OPTIONS.some((o) => o.key === it.icon) && (
+                                            <option value={it.icon}>Default</option>
+                                          )}
+                                          {FEATURE_ICON_OPTIONS.map((opt) => (
+                                            <option key={opt.key} value={opt.key}>
+                                              {opt.label}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </div>
                                       <input
                                         type="text"
                                         value={it.title}
@@ -1275,7 +1294,7 @@ export default function WebsiteBuilder({
                                             items: [
                                               ...b.items,
                                               {
-                                                icon: "✅",
+                                                icon: "check",
                                                 title: "Keunggulan Baru",
                                                 desc: "Deskripsi singkat keunggulan Anda.",
                                               },
@@ -2067,7 +2086,9 @@ export default function WebsiteBuilder({
                     onClick={() => addBlock(type)}
                     className="flex items-start gap-3 rounded-2xl border border-slate-200 p-3 text-left transition hover:border-blue-500 hover:bg-blue-50/40"
                   >
-                    <span className="text-2xl">{m.emoji}</span>
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+                      <SiteIcon name={m.emoji} className="h-4 w-4" />
+                    </span>
                     <div>
                       <div className="text-xs font-extrabold text-slate-900">{m.label}</div>
                       <div className="mt-0.5 text-[11px] text-slate-500">{m.desc}</div>
@@ -2107,23 +2128,24 @@ export default function WebsiteBuilder({
             <div className="flex flex-wrap gap-1.5 border-b border-slate-100 bg-slate-50 px-5 py-2.5">
               {(
                 [
-                  { key: "ALL", label: "Semua (12)" },
-                  { key: "Kuliner", label: "☕ Kuliner & Kafe" },
-                  { key: "Gaya Hidup", label: "💈 Barbershop, Salon & Penginapan" },
-                  { key: "Jasa & Rental", label: "🚗 Jasa, Sewa & Bengkel" },
-                  { key: "Retail & UMKM", label: "🛍️ Retail & UMKM" },
+                  { key: "ALL", label: "Semua (12)", icon: null },
+                  { key: "Kuliner", label: "Kuliner & Kafe", icon: <Coffee className="h-3.5 w-3.5" /> },
+                  { key: "Gaya Hidup", label: "Barbershop, Salon & Penginapan", icon: <Scissors className="h-3.5 w-3.5" /> },
+                  { key: "Jasa & Rental", label: "Jasa, Sewa & Bengkel", icon: <Car className="h-3.5 w-3.5" /> },
+                  { key: "Retail & UMKM", label: "Retail & UMKM", icon: <ShoppingBag className="h-3.5 w-3.5" /> },
                 ] as const
               ).map((cat) => (
                 <button
                   key={cat.key}
                   type="button"
                   onClick={() => setTemplateCategory(cat.key)}
-                  className={`rounded-full px-3 py-1 text-xs font-extrabold transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold transition ${
                     templateCategory === cat.key
                       ? "bg-indigo-600 text-white shadow-2xs"
                       : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
                   }`}
                 >
+                  {cat.icon}
                   {cat.label}
                 </button>
               ))}
@@ -2146,7 +2168,12 @@ export default function WebsiteBuilder({
                           borderBottom: "1px solid rgba(148,163,184,0.22)",
                         }}
                       >
-                        <span className="text-3xl">{tpl.emoji}</span>
+                        <span
+                          className="flex h-10 w-10 items-center justify-center rounded-xl text-white shadow-xs"
+                          style={{ backgroundColor: tpl.accentSwatch }}
+                        >
+                          <SiteIcon name={tpl.emoji} className="h-5 w-5" />
+                        </span>
                         <span
                           className="rounded-full px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-2xs"
                           style={{ backgroundColor: tpl.accentSwatch }}
