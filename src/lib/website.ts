@@ -32,9 +32,11 @@ export type WebsiteBlockType =
   | "pricing"
   | "catalog"
   | "gallery"
+  | "video"
   | "testimonials"
   | "blog"
   | "faq"
+  | "form"
   | "cta"
   | "contact";
 
@@ -178,6 +180,31 @@ export interface CtaBlock extends WebsiteBlockBase {
   buttonUrl: string;
 }
 
+export interface VideoBlock extends WebsiteBlockBase {
+  type: "video";
+  title: string;
+  subtitle: string;
+  youtubeUrl: string;
+  caption: string;
+}
+
+export interface FormFieldItem {
+  id: string;
+  label: string;
+  type: "text" | "tel" | "date" | "textarea" | "select";
+  placeholder: string;
+  options?: string; // comma-separated for select
+  required: boolean;
+}
+
+export interface FormBlock extends WebsiteBlockBase {
+  type: "form";
+  title: string;
+  subtitle: string;
+  submitText: string;
+  fields: FormFieldItem[];
+}
+
 export interface ContactBlock extends WebsiteBlockBase {
   type: "contact";
   title: string;
@@ -185,6 +212,7 @@ export interface ContactBlock extends WebsiteBlockBase {
   showWifi: boolean;
   showSocials: boolean;
   showPayment: boolean;
+  showMapEmbed?: boolean;
 }
 
 export type WebsiteBlock =
@@ -195,9 +223,11 @@ export type WebsiteBlock =
   | PricingBlock
   | CatalogBlock
   | GalleryBlock
+  | VideoBlock
   | TestimonialsBlock
   | BlogBlock
   | FaqBlock
+  | FormBlock
   | CtaBlock
   | ContactBlock;
 
@@ -261,6 +291,11 @@ export interface WebsiteConfig {
   navCtaUrl: string;
   showFloatingWa?: boolean;
   showPromoStrip?: boolean;
+  ogImageUrl?: string;
+  faviconUrl?: string;
+  gaMeasurementId?: string;
+  metaPixelId?: string;
+  tiktokPixelId?: string;
   navbar?: NavbarConfig;
   footer?: FooterConfig;
   blocks: WebsiteBlock[];
@@ -277,11 +312,13 @@ export const BLOCK_META: Record<
   pricing: { label: "Daftar Harga / Paket", desc: "Tabel paket tarif lengkap dengan fitur & tombol booking", emoji: "credit-card" },
   catalog: { label: "Katalog & Pesan", desc: "Daftar menu/produk/tarif + keranjang QRIS / WA", emoji: "shopping-bag" },
   gallery: { label: "Galeri & Portofolio", desc: "Koleksi foto suasana, hasil karya, atau armada", emoji: "image" },
+  video: { label: "Embed Video YouTube", desc: "Tampilkan video profil usaha, tur lokasi, atau demo produk", emoji: "play" },
   testimonials: { label: "Testimoni & Review", desc: "Ulasan bintang 5 pelanggan + tombol Google Review", emoji: "message" },
   blog: { label: "Artikel & Promo", desc: "Pengumuman, berita, atau tips terbaru usaha Anda", emoji: "file-text" },
   faq: { label: "Tanya Jawab (FAQ)", desc: "Pertanyaan umum, syarat layanan, atau cara order", emoji: "help" },
+  form: { label: "Formulir Booking / Kontak", desc: "Form reservasi atau permintaan penawaran langsung ke WA", emoji: "send" },
   cta: { label: "Banner Ajakan (CTA)", desc: "Kotak warna kontras mencolok untuk konversi cepat", emoji: "rocket" },
-  contact: { label: "Kontak, Wi-Fi & Sosmed", desc: "WA, Google Maps, Multi Wi-Fi, Stamp, QRIS & Sosmed", emoji: "map-pin" },
+  contact: { label: "Kontak, Peta, Wi-Fi & Sosmed", desc: "WA, Google Maps interaktif, Multi Wi-Fi, Stamp & QRIS", emoji: "map-pin" },
 };
 
 export const THEME_PRESETS: Record<
@@ -686,6 +723,32 @@ export function createNewBlock(type: WebsiteBlockType): WebsiteBlock {
             ctaText: "Hubungi Kami",
             ctaUrl: "#contact",
           },
+        ],
+      };
+    case "video":
+      return {
+        id,
+        type: "video",
+        visible: true,
+        title: "Lihat Lebih Dekat",
+        subtitle: "Tonton video singkat profil usaha dan layanan kami.",
+        youtubeUrl: "",
+        caption: "",
+      };
+    case "form":
+      return {
+        id,
+        type: "form",
+        visible: true,
+        surface: "tinted",
+        title: "Formulir Reservasi & Permintaan Penawaran",
+        subtitle: "Isi data singkat di bawah ini, tim kami akan segera menghubungi Anda via WhatsApp.",
+        submitText: "Kirim ke WhatsApp",
+        fields: [
+          { id: makeId("fld"), label: "Nama Lengkap", type: "text", placeholder: "Masukkan nama Anda", required: true },
+          { id: makeId("fld"), label: "Nomor WhatsApp", type: "tel", placeholder: "0812xxxxxxxx", required: true },
+          { id: makeId("fld"), label: "Tanggal / Jadwal", type: "date", placeholder: "", required: false },
+          { id: makeId("fld"), label: "Kebutuhan / Catatan", type: "textarea", placeholder: "Jelaskan pesanan, jumlah orang, atau kebutuhan Anda...", required: true },
         ],
       };
     case "faq":
@@ -1383,6 +1446,11 @@ export function parseWebsiteConfig(
       navCtaUrl: parsed.navCtaUrl ?? "#contact",
       showFloatingWa: parsed.showFloatingWa ?? true,
       showPromoStrip: parsed.showPromoStrip ?? true,
+      ogImageUrl: parsed.ogImageUrl || "",
+      faviconUrl: parsed.faviconUrl || "",
+      gaMeasurementId: parsed.gaMeasurementId || "",
+      metaPixelId: parsed.metaPixelId || "",
+      tiktokPixelId: parsed.tiktokPixelId || "",
       navbar: {
         ...DEFAULT_NAVBAR,
         ...(parsed.navbar || {}),

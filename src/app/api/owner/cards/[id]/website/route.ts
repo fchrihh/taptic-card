@@ -2,12 +2,13 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
-import { isCardPro } from "@/lib/plans";
+import { isCardBusiness, isCardPro } from "@/lib/plans";
 import { RESERVED_SUBDOMAINS, sanitizeHttpUrl } from "@/lib/security";
 
 const saveWebsiteSchema = z.object({
   enableWebsite: z.boolean(),
   subdomain: z.string().max(40).optional(),
+  customDomain: z.string().max(120).optional(),
   seoTitle: z.string().max(120).optional(),
   seoDescription: z.string().max(300).optional(),
   seoKeywords: z.string().max(250).optional(),
@@ -34,6 +35,39 @@ const saveWebsiteSchema = z.object({
       .transform((v) => sanitizeHttpUrl(v, { allowHash: true, allowRelative: true })),
     showFloatingWa: z.boolean().optional().default(true),
     showPromoStrip: z.boolean().optional().default(true),
+    ogImageUrl: z
+      .string()
+      .max(500)
+      .optional()
+      .default("")
+      .transform((v) => sanitizeHttpUrl(v, { allowRelative: true })),
+    faviconUrl: z
+      .string()
+      .max(500)
+      .optional()
+      .default("")
+      .transform((v) => sanitizeHttpUrl(v, { allowRelative: true })),
+    gaMeasurementId: z
+      .string()
+      .trim()
+      .max(32)
+      .optional()
+      .default("")
+      .refine((v) => !v || /^G-[A-Z0-9]{6,16}$/i.test(v), "Format GA4 harus G-XXXXXXXXXX"),
+    metaPixelId: z
+      .string()
+      .trim()
+      .max(32)
+      .optional()
+      .default("")
+      .refine((v) => !v || /^\d{10,20}$/.test(v), "Meta Pixel ID harus berupa 10–20 digit angka"),
+    tiktokPixelId: z
+      .string()
+      .trim()
+      .max(40)
+      .optional()
+      .default("")
+      .refine((v) => !v || /^[A-Z0-9]{10,30}$/i.test(v), "TikTok Pixel ID tidak valid"),
     navbar: z
       .object({
         visible: z.boolean().default(true),
@@ -164,6 +198,52 @@ export async function PATCH(
     }
   }
 
+  let normalizedCustomDomain: string | null | undefined = undefined;
+  if (parsed.data.customDomain !== undefined) {
+    const rawDomain = parsed.data.customDomain
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, "")
+      .replace(/\/.*$/, "")
+      .replace(/:\d+$/, "")
+      .replace(/^\.+|\.+$/g, "");
+
+    if (!rawDomain) {
+      normalizedCustomDomain = null;
+    } else {
+      if (!isCardBusiness(existing)) {
+        return NextResponse.json(
+          { error: "Custom Domain Sendiri khusus paket TapTic BUSINESS." },
+          { status: 403 }
+        );
+      }
+      const rootDomain = (process.env.NEXT_PUBLIC_ROOT_DOMAIN || "taptic.my.id")
+        .trim()
+        .toLowerCase();
+      if (
+        !/^[a-z0-9][a-z0-9.-]+\.[a-z]{2,}$/.test(rawDomain) ||
+        rawDomain === rootDomain ||
+        rawDomain.endsWith(`.${rootDomain}`)
+      ) {
+        return NextResponse.json(
+          { error: "Masukkan domain milik Anda sendiri yang valid (contoh: kopisenja.com)." },
+          { status: 400 }
+        );
+      }
+      const conflictDom = await prisma.card.findFirst({
+        where: { id: { not: id }, customDomain: rawDomain },
+        select: { id: true },
+      });
+      if (conflictDom) {
+        return NextResponse.json(
+          { error: `Domain "${rawDomain}" sudah digunakan usaha lain.` },
+          { status: 409 }
+        );
+      }
+      normalizedCustomDomain = rawDomain;
+    }
+  }
+
   const serialized = JSON.stringify(parsed.data.config);
   if (serialized.length > 500_000) {
     return NextResponse.json(
@@ -178,6 +258,7 @@ export async function PATCH(
       enableWebsite: parsed.data.enableWebsite,
       websiteConfig: serialized,
       ...(normalizedSubdomain !== undefined ? { subdomain: normalizedSubdomain } : {}),
+      ...(normalizedCustomDomain !== undefined ? { customDomain: normalizedCustomDomain } : {}),
       ...(parsed.data.seoTitle !== undefined ? { seoTitle: parsed.data.seoTitle.trim() } : {}),
       ...(parsed.data.seoDescription !== undefined
         ? { seoDescription: parsed.data.seoDescription.trim() }
@@ -190,6 +271,7 @@ export async function PATCH(
       id: true,
       enableWebsite: true,
       subdomain: true,
+      customDomain: true,
       seoTitle: true,
       seoDescription: true,
       seoKeywords: true,
@@ -200,6 +282,7 @@ export async function PATCH(
   return NextResponse.json({
     enableWebsite: updated.enableWebsite,
     subdomain: updated.subdomain || "",
+    customDomain: updated.customDomain || "",
     seoTitle: updated.seoTitle,
     seoDescription: updated.seoDescription,
     seoKeywords: updated.seoKeywords,

@@ -108,35 +108,45 @@ export async function middleware(request: NextRequest) {
     rootDomain !== "localhost" &&
     !/^\d+\.\d+\.\d+\.\d+$/.test(hostHeader) &&
     hostHeader !== rootDomain &&
-    hostHeader !== `www.${rootDomain}` &&
-    hostHeader.endsWith(`.${rootDomain}`)
+    hostHeader !== `www.${rootDomain}`
   ) {
-    const sub = hostHeader.slice(0, -(rootDomain.length + 1));
-    // Single-level valid subdomain (e.g. kopisenja.taptic.my.id) -> Website / Landing Page!
-    if (sub && !sub.includes(".") && /^[a-z0-9-]+$/.test(sub)) {
+    const isSubdomainOfRoot = hostHeader.endsWith(`.${rootDomain}`);
+    const isCustomExternalDomain =
+      !isSubdomainOfRoot && /^[a-z0-9][a-z0-9.-]+\.[a-z]{2,}$/.test(hostHeader);
+
+    if (isSubdomainOfRoot) {
+      const sub = hostHeader.slice(0, -(rootDomain.length + 1));
+      if (sub && !sub.includes(".") && /^[a-z0-9-]+$/.test(sub)) {
+        if (pathname === "/" || pathname === "") {
+          const url = request.nextUrl.clone();
+          url.pathname = `/site/${sub}`;
+          return NextResponse.rewrite(url);
+        }
+      }
+    } else if (isCustomExternalDomain) {
       if (pathname === "/" || pathname === "") {
         const url = request.nextUrl.clone();
-        url.pathname = `/site/${sub}`;
+        url.pathname = `/site/${encodeURIComponent(hostHeader)}`;
         return NextResponse.rewrite(url);
       }
+    }
 
-      // Redirect auth & management panel routes to root domain so session cookies stay unified
-      if (
-        pathname === "/login" ||
-        pathname === "/activate" ||
-        pathname === "/forgot-password" ||
-        pathname.startsWith("/dashboard") ||
-        pathname.startsWith("/admin") ||
-        pathname.startsWith("/profile") ||
-        pathname.startsWith("/pos") ||
-        pathname.startsWith("/kds") ||
-        pathname.startsWith("/queue") ||
-        pathname.startsWith("/builder")
-      ) {
-        const proto = detectHttps(request) ? "https" : "http";
-        const target = new URL(`${proto}://${rootDomain}${pathname}${request.nextUrl.search}`);
-        return NextResponse.redirect(target);
-      }
+    // Redirect auth & management panel routes to root domain so session cookies stay unified
+    if (
+      pathname === "/login" ||
+      pathname === "/activate" ||
+      pathname === "/forgot-password" ||
+      pathname.startsWith("/dashboard") ||
+      pathname.startsWith("/admin") ||
+      pathname.startsWith("/profile") ||
+      pathname.startsWith("/pos") ||
+      pathname.startsWith("/kds") ||
+      pathname.startsWith("/queue") ||
+      pathname.startsWith("/builder")
+    ) {
+      const proto = detectHttps(request) ? "https" : "http";
+      const target = new URL(`${proto}://${rootDomain}${pathname}${request.nextUrl.search}`);
+      return NextResponse.redirect(target);
     }
   }
 

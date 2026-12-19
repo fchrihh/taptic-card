@@ -71,6 +71,8 @@ export default function WebsiteBuilder({
   cardId,
   card,
   initialSubdomain,
+  initialCustomDomain = "",
+  isBusiness = false,
   initialSeo,
   initialEnableWebsite,
   initialConfig,
@@ -79,6 +81,8 @@ export default function WebsiteBuilder({
   cardId: string;
   card: PublicCardData;
   initialSubdomain: string;
+  initialCustomDomain?: string;
+  isBusiness?: boolean;
   initialSeo: SeoSettings;
   initialEnableWebsite: boolean;
   initialConfig: WebsiteConfig;
@@ -91,6 +95,10 @@ export default function WebsiteBuilder({
   const [savedEnableWebsite, setSavedEnableWebsite] = useState(initialEnableWebsite);
   const [subdomain, setSubdomain] = useState(initialSubdomain);
   const [savedSubdomain, setSavedSubdomain] = useState(initialSubdomain);
+  const [customDomain, setCustomDomain] = useState(initialCustomDomain);
+  const [savedCustomDomain, setSavedCustomDomain] = useState(initialCustomDomain);
+  const [verifyingDns, setVerifyingDns] = useState(false);
+  const [dnsResult, setDnsResult] = useState<{ verified: boolean; message: string } | null>(null);
   const [seo, setSeo] = useState<SeoSettings>(initialSeo);
   const [config, setConfig] = useState<WebsiteConfig>(initialConfig);
   const [pastConfigs, setPastConfigs] = useState<WebsiteConfig[]>([]);
@@ -374,6 +382,7 @@ export default function WebsiteBuilder({
           body: JSON.stringify({
             enableWebsite: nextEnable,
             subdomain,
+            customDomain,
             seoTitle: seo.seoTitle,
             seoDescription: seo.seoDescription,
             seoKeywords: seo.seoKeywords,
@@ -390,6 +399,10 @@ export default function WebsiteBuilder({
         if (typeof data.subdomain === "string") {
           setSubdomain(data.subdomain);
           setSavedSubdomain(data.subdomain);
+        }
+        if (typeof data.customDomain === "string") {
+          setCustomDomain(data.customDomain);
+          setSavedCustomDomain(data.customDomain);
         }
         setIsDirty(false);
         setToast(
@@ -798,7 +811,7 @@ export default function WebsiteBuilder({
                     </label>
                     <input
                       type="text"
-                      maxLength={300}
+                      maxLength={250}
                       value={seo.seoKeywords}
                       onChange={(e) => {
                         setSeo((p) => ({ ...p, seoKeywords: e.target.value }));
@@ -806,6 +819,170 @@ export default function WebsiteBuilder({
                       }}
                       placeholder="Contoh: kafe surabaya, kopi susu enak, barbershop terdekat"
                       className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Custom Domain Sendiri (BUSINESS) */}
+                <div className="space-y-2.5 border-t border-slate-200 pt-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-slate-900">
+                      Custom Domain Sendiri
+                    </span>
+                    <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-extrabold text-indigo-800">
+                      BUSINESS
+                    </span>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-slate-500">
+                    Gunakan domain milik Anda sendiri (misal <code className="font-mono">kopisenja.com</code>).
+                    Arahkan record <strong>CNAME</strong> domain Anda ke{" "}
+                    <code className="font-mono font-bold text-slate-700">{rootDomain}</code>.
+                  </p>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      disabled={!isBusiness}
+                      value={customDomain}
+                      onChange={(e) => {
+                        setCustomDomain(e.target.value.toLowerCase().trim());
+                        setDnsResult(null);
+                        markDirty();
+                      }}
+                      placeholder={isBusiness ? "kopisenja.com" : "Khusus paket BUSINESS"}
+                      className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs outline-none focus:border-blue-500 disabled:bg-slate-100 disabled:text-slate-400"
+                    />
+                    {isBusiness && savedCustomDomain && (
+                      <button
+                        type="button"
+                        disabled={verifyingDns}
+                        onClick={async () => {
+                          setVerifyingDns(true);
+                          setDnsResult(null);
+                          try {
+                            const r = await fetch(`/api/owner/cards/${cardId}/domain/verify`, {
+                              cache: "no-store",
+                            });
+                            const d = await r.json();
+                            setDnsResult({
+                              verified: Boolean(d.verified),
+                              message: d.message || d.error || "Gagal mengecek DNS",
+                            });
+                          } catch {
+                            setDnsResult({ verified: false, message: "Gagal terhubung ke server" });
+                          } finally {
+                            setVerifyingDns(false);
+                          }
+                        }}
+                        className="shrink-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-[11px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        {verifyingDns ? "Cek..." : "Cek DNS"}
+                      </button>
+                    )}
+                  </div>
+                  {dnsResult && (
+                    <div
+                      className={`rounded-xl border px-3 py-2 text-[11px] font-semibold ${
+                        dnsResult.verified
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                          : "border-amber-200 bg-amber-50 text-amber-800"
+                      }`}
+                    >
+                      {dnsResult.message}
+                    </div>
+                  )}
+                </div>
+
+                {/* Custom OG Share Image & Favicon */}
+                <div className="space-y-3 border-t border-slate-200 pt-4">
+                  <div className="text-xs font-extrabold text-slate-900">
+                    Gambar Share Link (WA/IG) &amp; Favicon
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 text-center text-[11px] font-bold text-slate-700 hover:bg-slate-100">
+                      <Upload className="h-4 w-4 text-slate-500" />
+                      <span>{config.ogImageUrl ? "Ganti OG Banner" : "Upload OG Banner"}</span>
+                      <span className="text-[10px] font-normal text-slate-400">1200×630 px</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          if (!file) return;
+                          const url = await uploadImage(file);
+                          if (url) updateConfig((p) => ({ ...p, ogImageUrl: url }));
+                        }}
+                      />
+                    </label>
+                    <label className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 text-center text-[11px] font-bold text-slate-700 hover:bg-slate-100">
+                      <Upload className="h-4 w-4 text-slate-500" />
+                      <span>{config.faviconUrl ? "Ganti Favicon" : "Upload Favicon"}</span>
+                      <span className="text-[10px] font-normal text-slate-400">Ikon tab browser</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          if (!file) return;
+                          const url = await uploadImage(file);
+                          if (url) updateConfig((p) => ({ ...p, faviconUrl: url }));
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Tracking & Pixel Iklan (GA4, Meta, TikTok) */}
+                <div className="space-y-2.5 border-t border-slate-200 pt-4">
+                  <div className="text-xs font-extrabold text-slate-900">
+                    Tracking &amp; Pixel Iklan (Opsional)
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                      Google Analytics 4 (Measurement ID)
+                    </label>
+                    <input
+                      type="text"
+                      value={config.gaMeasurementId || ""}
+                      onChange={(e) =>
+                        updateConfig((p) => ({ ...p, gaMeasurementId: e.target.value.trim() }))
+                      }
+                      placeholder="G-XXXXXXXXXX"
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                      Meta / Facebook Pixel ID
+                    </label>
+                    <input
+                      type="text"
+                      value={config.metaPixelId || ""}
+                      onChange={(e) =>
+                        updateConfig((p) => ({
+                          ...p,
+                          metaPixelId: e.target.value.replace(/\D/g, ""),
+                        }))
+                      }
+                      placeholder="123456789012345"
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                      TikTok Pixel ID
+                    </label>
+                    <input
+                      type="text"
+                      value={config.tiktokPixelId || ""}
+                      onChange={(e) =>
+                        updateConfig((p) => ({ ...p, tiktokPixelId: e.target.value.trim() }))
+                      }
+                      placeholder="CXXXXXXXXXXXXXXXXX"
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs outline-none focus:border-blue-500"
                     />
                   </div>
                 </div>
@@ -2624,6 +2801,243 @@ export default function WebsiteBuilder({
                               </>
                             )}
 
+                            {/* VIDEO YOUTUBE EDITOR */}
+                            {selectedBlock.type === "video" && (
+                              <>
+                                <input
+                                  type="text"
+                                  value={selectedBlock.title}
+                                  onChange={(e) =>
+                                    updateBlock(selectedBlock.id, (b) =>
+                                      b.type === "video" ? { ...b, title: e.target.value } : b
+                                    )
+                                  }
+                                  placeholder="Judul Bagian Video"
+                                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-bold"
+                                />
+                                <input
+                                  type="text"
+                                  value={selectedBlock.subtitle}
+                                  onChange={(e) =>
+                                    updateBlock(selectedBlock.id, (b) =>
+                                      b.type === "video" ? { ...b, subtitle: e.target.value } : b
+                                    )
+                                  }
+                                  placeholder="Subjudul"
+                                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                                />
+                                <div>
+                                  <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                                    Link Video YouTube
+                                  </label>
+                                  <input
+                                    type="url"
+                                    value={selectedBlock.youtubeUrl}
+                                    onChange={(e) =>
+                                      updateBlock(selectedBlock.id, (b) =>
+                                        b.type === "video"
+                                          ? { ...b, youtubeUrl: e.target.value }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="https://www.youtube.com/watch?v=..."
+                                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-[11px]"
+                                  />
+                                </div>
+                                <input
+                                  type="text"
+                                  value={selectedBlock.caption}
+                                  onChange={(e) =>
+                                    updateBlock(selectedBlock.id, (b) =>
+                                      b.type === "video" ? { ...b, caption: e.target.value } : b
+                                    )
+                                  }
+                                  placeholder="Keterangan singkat di bawah video (opsional)"
+                                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                                />
+                              </>
+                            )}
+
+                            {/* FORM BOOKING / KONTAK EDITOR */}
+                            {selectedBlock.type === "form" && (
+                              <>
+                                <input
+                                  type="text"
+                                  value={selectedBlock.title}
+                                  onChange={(e) =>
+                                    updateBlock(selectedBlock.id, (b) =>
+                                      b.type === "form" ? { ...b, title: e.target.value } : b
+                                    )
+                                  }
+                                  placeholder="Judul Formulir"
+                                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-bold"
+                                />
+                                <input
+                                  type="text"
+                                  value={selectedBlock.subtitle}
+                                  onChange={(e) =>
+                                    updateBlock(selectedBlock.id, (b) =>
+                                      b.type === "form" ? { ...b, subtitle: e.target.value } : b
+                                    )
+                                  }
+                                  placeholder="Subjudul Formulir"
+                                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                                />
+                                <input
+                                  type="text"
+                                  value={selectedBlock.submitText}
+                                  onChange={(e) =>
+                                    updateBlock(selectedBlock.id, (b) =>
+                                      b.type === "form" ? { ...b, submitText: e.target.value } : b
+                                    )
+                                  }
+                                  placeholder="Teks Tombol Kirim (misal: Kirim ke WhatsApp)"
+                                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-semibold"
+                                />
+                                {selectedBlock.fields.map((f, i) => (
+                                  <div key={f.id} className="space-y-1.5 rounded-xl bg-slate-50 p-2.5">
+                                    <div className="flex gap-1.5">
+                                      <input
+                                        type="text"
+                                        value={f.label}
+                                        onChange={(e) =>
+                                          updateBlock(selectedBlock.id, (b) => {
+                                            if (b.type !== "form") return b;
+                                            const fields = [...b.fields];
+                                            fields[i] = { ...fields[i], label: e.target.value };
+                                            return { ...b, fields };
+                                          })
+                                        }
+                                        placeholder="Label kolom"
+                                        className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1 font-semibold"
+                                      />
+                                      <select
+                                        value={f.type}
+                                        onChange={(e) =>
+                                          updateBlock(selectedBlock.id, (b) => {
+                                            if (b.type !== "form") return b;
+                                            const fields = [...b.fields];
+                                            fields[i] = {
+                                              ...fields[i],
+                                              type: e.target.value as
+                                                | "text"
+                                                | "tel"
+                                                | "date"
+                                                | "textarea"
+                                                | "select",
+                                            };
+                                            return { ...b, fields };
+                                          })
+                                        }
+                                        className="rounded-lg border border-slate-300 bg-white px-1.5 py-1 text-[11px]"
+                                      >
+                                        <option value="text">Teks</option>
+                                        <option value="tel">No. HP</option>
+                                        <option value="date">Tanggal</option>
+                                        <option value="textarea">Catatan</option>
+                                        <option value="select">Pilihan</option>
+                                      </select>
+                                      <button
+                                        type="button"
+                                        aria-label="Hapus kolom form"
+                                        onClick={() =>
+                                          updateBlock(selectedBlock.id, (b) =>
+                                            b.type === "form"
+                                              ? {
+                                                  ...b,
+                                                  fields: b.fields.filter((_, k) => k !== i),
+                                                }
+                                              : b
+                                          )
+                                        }
+                                        className="rounded p-1 text-red-500 hover:bg-red-50"
+                                      >
+                                        <X className="h-3.5 w-3.5" />
+                                      </button>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                      <input
+                                        type="text"
+                                        value={f.placeholder}
+                                        onChange={(e) =>
+                                          updateBlock(selectedBlock.id, (b) => {
+                                            if (b.type !== "form") return b;
+                                            const fields = [...b.fields];
+                                            fields[i] = {
+                                              ...fields[i],
+                                              placeholder: e.target.value,
+                                            };
+                                            return { ...b, fields };
+                                          })
+                                        }
+                                        placeholder="Placeholder..."
+                                        className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px]"
+                                      />
+                                      <label className="inline-flex shrink-0 items-center gap-1 text-[10px] font-bold text-slate-600">
+                                        <input
+                                          type="checkbox"
+                                          checked={f.required}
+                                          onChange={(e) =>
+                                            updateBlock(selectedBlock.id, (b) => {
+                                              if (b.type !== "form") return b;
+                                              const fields = [...b.fields];
+                                              fields[i] = {
+                                                ...fields[i],
+                                                required: e.target.checked,
+                                              };
+                                              return { ...b, fields };
+                                            })
+                                          }
+                                        />
+                                        Wajib
+                                      </label>
+                                    </div>
+                                    {f.type === "select" && (
+                                      <input
+                                        type="text"
+                                        value={f.options || ""}
+                                        onChange={(e) =>
+                                          updateBlock(selectedBlock.id, (b) => {
+                                            if (b.type !== "form") return b;
+                                            const fields = [...b.fields];
+                                            fields[i] = { ...fields[i], options: e.target.value };
+                                            return { ...b, fields };
+                                          })
+                                        }
+                                        placeholder="Opsi pisahkan koma (misal: Reguler, VIP, Grup)"
+                                        className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px]"
+                                      />
+                                    )}
+                                  </div>
+                                ))}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateBlock(selectedBlock.id, (b) =>
+                                      b.type === "form"
+                                        ? {
+                                            ...b,
+                                            fields: [
+                                              ...b.fields,
+                                              {
+                                                id: `fld-${Date.now()}`,
+                                                label: "Kolom Baru",
+                                                type: "text",
+                                                placeholder: "Isi di sini...",
+                                                required: false,
+                                              },
+                                            ],
+                                          }
+                                        : b
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 font-bold text-blue-600 hover:underline"
+                                >
+                                  <Plus className="h-3.5 w-3.5" /> Tambah Kolom Formulir
+                                </button>
+                              </>
+                            )}
+
                             {/* CTA EDITOR */}
                             {selectedBlock.type === "cta" && (
                               <>
@@ -2747,6 +3161,20 @@ export default function WebsiteBuilder({
                                       }
                                     />
                                     Tampilkan Sosial Media
+                                  </label>
+                                  <label className="flex items-center gap-2">
+                                    <input
+                                      type="checkbox"
+                                      checked={selectedBlock.showMapEmbed !== false}
+                                      onChange={(e) =>
+                                        updateBlock(selectedBlock.id, (b) =>
+                                          b.type === "contact"
+                                            ? { ...b, showMapEmbed: e.target.checked }
+                                            : b
+                                        )
+                                      }
+                                    />
+                                    Tampilkan Peta Google Maps Interaktif
                                   </label>
                                 </div>
                               </>

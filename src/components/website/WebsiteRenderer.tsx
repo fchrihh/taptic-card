@@ -26,6 +26,8 @@ import {
   BookOpen,
   Info,
   Menu,
+  Play,
+  Send,
 } from "lucide-react";
 import SiteIcon from "./SiteIcon";
 import type { PublicCardData } from "@/components/PublicCardView";
@@ -46,6 +48,15 @@ import RecentOrderBanner from "@/components/RecentOrderBanner";
 import SocialIcon from "@/components/SocialIcon";
 import VariantPickerModal from "@/components/VariantPickerModal";
 import LoyaltyCardWidget from "@/components/LoyaltyCardWidget";
+
+function extractYouTubeId(raw: string): string {
+  const url = (raw || "").trim();
+  if (!url) return "";
+  const match = url.match(
+    /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/
+  );
+  return match ? match[1] : "";
+}
 
 export default function WebsiteRenderer({
   card,
@@ -130,6 +141,8 @@ export default function WebsiteRenderer({
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [orderError, setOrderError] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [formValues, setFormValues] = useState<Record<string, Record<string, string>>>({});
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (previewMode) return;
@@ -1362,6 +1375,199 @@ export default function WebsiteRenderer({
             );
           }
 
+          /* 8B. EMBED VIDEO YOUTUBE */
+          if (block.type === "video") {
+            const ytId = extractYouTubeId(block.youtubeUrl);
+            return (
+              <section
+                id="video"
+                key={block.id}
+                {...selectProps}
+                className={`${previewRing}`}
+              >
+                <div className="mx-auto max-w-4xl px-4 py-12 @sm:px-6">
+                  {(block.title || block.subtitle) && (
+                    <div className="mb-6 text-center">
+                      {block.title && (
+                        <h2 className="text-2xl font-extrabold tracking-tight @sm:text-3xl">
+                          {block.title}
+                        </h2>
+                      )}
+                      {block.subtitle && (
+                        <p className={`mt-1.5 text-sm ${textMuted}`}>{block.subtitle}</p>
+                      )}
+                    </div>
+                  )}
+                  {ytId ? (
+                    <div className="overflow-hidden rounded-2xl border border-slate-200/30 bg-slate-950 shadow-md">
+                      <div className="aspect-video w-full">
+                        <iframe
+                          src={`https://www.youtube-nocookie.com/embed/${ytId}`}
+                          title={block.title || "Video Profil"}
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                          className="h-full w-full border-0"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div
+                      className={`flex aspect-video w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed p-6 text-center ${subtleBg}`}
+                    >
+                      <Play className={`h-8 w-8 ${textMuted}`} />
+                      <p className={`text-xs font-semibold ${textMuted}`}>
+                        Tempel link YouTube di editor blok Video untuk menampilkan video di sini.
+                      </p>
+                    </div>
+                  )}
+                  {block.caption && (
+                    <p className={`mt-3 text-center text-xs ${textMuted}`}>{block.caption}</p>
+                  )}
+                </div>
+              </section>
+            );
+          }
+
+          /* 8C. CUSTOM BOOKING / LEAD FORM */
+          if (block.type === "form") {
+            const fields = Array.isArray(block.fields) ? block.fields : [];
+            const vals = formValues[block.id] || {};
+            const errMsg = formErrors[block.id] || "";
+            return (
+              <section
+                id="form"
+                key={block.id}
+                {...selectProps}
+                className={`${previewRing}`}
+              >
+                <div className="mx-auto max-w-2xl px-4 py-12 @sm:px-6">
+                  <div className={`rounded-2xl border p-6 shadow-xs @sm:p-8 ${cardBg}`}>
+                    <div className="mb-6 text-center">
+                      <h2 className="text-xl font-extrabold tracking-tight @sm:text-2xl">
+                        {block.title}
+                      </h2>
+                      {block.subtitle && (
+                        <p className={`mt-1.5 text-xs leading-relaxed @sm:text-sm ${textMuted}`}>
+                          {block.subtitle}
+                        </p>
+                      )}
+                    </div>
+                    {errMsg && (
+                      <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
+                        {errMsg}
+                      </div>
+                    )}
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (previewMode) return;
+                        for (const f of fields) {
+                          if (f.required && !(vals[f.id] || "").trim()) {
+                            setFormErrors((prev) => ({
+                              ...prev,
+                              [block.id]: `Kolom "${f.label}" wajib diisi.`,
+                            }));
+                            return;
+                          }
+                        }
+                        if (!normalizedWa) {
+                          setFormErrors((prev) => ({
+                            ...prev,
+                            [block.id]: "Nomor WhatsApp usaha belum diatur oleh pemilik.",
+                          }));
+                          return;
+                        }
+                        setFormErrors((prev) => ({ ...prev, [block.id]: "" }));
+                        const lines = [
+                          `Halo *${card.businessName || "Admin"}*, saya mengisi formulir *${block.title}*:`,
+                          "",
+                          ...fields
+                            .map((f) => {
+                              const v = (vals[f.id] || "").trim();
+                              return v ? `• *${f.label}:* ${v}` : "";
+                            })
+                            .filter(Boolean),
+                        ];
+                        trackClick("whatsapp");
+                        window.open(
+                          `https://wa.me/${normalizedWa}?text=${encodeURIComponent(lines.join("\n"))}`,
+                          "_blank",
+                          "noopener,noreferrer"
+                        );
+                      }}
+                      className="space-y-3.5"
+                    >
+                      {fields.map((f) => {
+                        const fieldVal = vals[f.id] || "";
+                        const onFieldChange = (nextVal: string) => {
+                          setFormValues((prev) => ({
+                            ...prev,
+                            [block.id]: { ...(prev[block.id] || {}), [f.id]: nextVal },
+                          }));
+                        };
+                        const inputCls = `w-full rounded-xl border px-3 py-2.5 text-xs outline-none focus:border-blue-500 ${
+                          isDark
+                            ? "border-slate-700 bg-slate-800 text-white placeholder:text-slate-400"
+                            : "border-slate-300 bg-white text-slate-900 placeholder:text-slate-400"
+                        }`;
+                        return (
+                          <div key={f.id}>
+                            <label className="mb-1 block text-xs font-bold">
+                              {f.label}
+                              {f.required && <span className="ml-0.5 text-red-500">*</span>}
+                            </label>
+                            {f.type === "textarea" ? (
+                              <textarea
+                                rows={3}
+                                value={fieldVal}
+                                onChange={(e) => onFieldChange(e.target.value)}
+                                placeholder={f.placeholder}
+                                className={inputCls}
+                              />
+                            ) : f.type === "select" ? (
+                              <select
+                                value={fieldVal}
+                                onChange={(e) => onFieldChange(e.target.value)}
+                                className={inputCls}
+                              >
+                                <option value="">{f.placeholder || "Pilih salah satu..."}</option>
+                                {(f.options || "")
+                                  .split(",")
+                                  .map((o) => o.trim())
+                                  .filter(Boolean)
+                                  .map((opt) => (
+                                    <option key={opt} value={opt}>
+                                      {opt}
+                                    </option>
+                                  ))}
+                              </select>
+                            ) : (
+                              <input
+                                type={f.type}
+                                value={fieldVal}
+                                onChange={(e) => onFieldChange(e.target.value)}
+                                placeholder={f.placeholder}
+                                className={inputCls}
+                              />
+                            )}
+                          </div>
+                        );
+                      })}
+                      <button
+                        type="submit"
+                        style={{ backgroundColor: primary }}
+                        className={`mt-2 flex w-full items-center justify-center gap-2 py-3 text-xs font-extrabold text-white shadow-xs transition hover:opacity-95 ${btnRadius}`}
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                        {block.submitText || "Kirim ke WhatsApp"}
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              </section>
+            );
+          }
+
           /* 9. CTA BANNER */
           if (block.type === "cta") {
             return (
@@ -1458,6 +1664,21 @@ export default function WebsiteRenderer({
                         <Clock className="h-4 w-4 shrink-0" />
                         Jam Operasional: {card.openTime} – {card.closeTime}
                       </p>
+                    )}
+
+                    {/* Interactive Google Maps Embed */}
+                    {block.showMapEmbed !== false && (card.address || card.businessName) && (
+                      <div className="overflow-hidden rounded-xl border border-slate-200/50">
+                        <iframe
+                          title={`Peta Lokasi ${card.businessName || "Usaha"}`}
+                          loading="lazy"
+                          referrerPolicy="no-referrer-when-downgrade"
+                          src={`https://maps.google.com/maps?q=${encodeURIComponent(
+                            card.address || card.businessName
+                          )}&t=&z=15&ie=UTF8&iwloc=&output=embed`}
+                          className="h-48 w-full border-0"
+                        />
+                      </div>
                     )}
 
                     {/* Wi-Fi (Single or Multi) */}

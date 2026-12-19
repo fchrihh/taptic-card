@@ -26,6 +26,7 @@ model Card {
   slug           String    @unique
   customSlug     String?   @unique @db.VarChar(50)
   subdomain      String?   @unique @db.VarChar(50)
+  customDomain   String?   @unique @db.VarChar(120)
   activationCode String
   label          String?
   status         String    @default("UNACTIVATED") // "UNACTIVATED" | "ACTIVE" | "DISABLED"

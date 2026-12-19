@@ -31,11 +31,18 @@ export async function generateMetadata({
   params: Promise<{ subdomain: string }>;
 }): Promise<Metadata> {
   const { subdomain } = await params;
-  const sub = subdomain.trim().toLowerCase();
+  const sub = decodeURIComponent(subdomain).trim().toLowerCase();
+  const bareDomain = sub.replace(/^www\./, "");
 
   const card = await prisma.card.findFirst({
     where: {
-      OR: [{ subdomain: sub }, { customSlug: sub }, { slug: sub }],
+      OR: [
+        { subdomain: sub },
+        { customDomain: sub },
+        { customDomain: bareDomain },
+        { customSlug: sub },
+        { slug: sub },
+      ],
     },
     include: {
       products: { select: { name: true }, take: 8 },
@@ -50,9 +57,14 @@ export async function generateMetadata({
   }
 
   const rootDomain = getRootDomain();
-  const canonicalUrl = card.subdomain
-    ? `https://${card.subdomain}.${rootDomain}`
-    : `${getAppBaseUrl()}/site/${card.slug}`;
+  const canonicalUrl =
+    isCardBusiness(card) && card.customDomain
+      ? `https://${card.customDomain}`
+      : card.subdomain
+        ? `https://${card.subdomain}.${rootDomain}`
+        : `${getAppBaseUrl()}/site/${card.slug}`;
+
+  const parsedCfg = parseWebsiteConfig(card.websiteConfig, card.businessName, card.tagline);
 
   const businessName = card.businessName.trim() || "Website Resmi";
   const tagline = card.tagline.trim();
@@ -83,8 +95,8 @@ export async function generateMetadata({
   if (tagline) keywordSet.add(tagline);
   topProducts.forEach((p) => keywordSet.add(p));
 
-  const iconUrl = card.logoUrl.trim() || "/favicon-taptic.png";
-  const ogImage = card.logoUrl.trim() || "/logo-taptic.png";
+  const iconUrl = parsedCfg.faviconUrl?.trim() || card.logoUrl.trim() || "/favicon-taptic.png";
+  const ogImage = parsedCfg.ogImageUrl?.trim() || card.logoUrl.trim() || "/logo-taptic.png";
 
   return {
     title,
@@ -136,12 +148,19 @@ export default async function SubdomainWebsitePage({
 }) {
   const { subdomain } = await params;
   const query = await searchParams;
-  const sub = subdomain.trim().toLowerCase();
+  const sub = decodeURIComponent(subdomain).trim().toLowerCase();
+  const bareDomain = sub.replace(/^www\./, "");
   const initialTable = (query.meja || "").trim();
 
   const card = await prisma.card.findFirst({
     where: {
-      OR: [{ subdomain: sub }, { customSlug: sub }, { slug: sub }],
+      OR: [
+        { subdomain: sub },
+        { customDomain: sub },
+        { customDomain: bareDomain },
+        { customSlug: sub },
+        { slug: sub },
+      ],
     },
     include: {
       socials: { orderBy: { sortOrder: "asc" } },
@@ -384,12 +403,49 @@ export default async function SubdomainWebsitePage({
     "@graph": graph,
   };
 
+  const safeGaId =
+    websiteConfig.gaMeasurementId && /^G-[A-Z0-9]{6,16}$/i.test(websiteConfig.gaMeasurementId)
+      ? websiteConfig.gaMeasurementId.toUpperCase()
+      : "";
+  const safeMetaId =
+    websiteConfig.metaPixelId && /^\d{10,20}$/.test(websiteConfig.metaPixelId)
+      ? websiteConfig.metaPixelId
+      : "";
+  const safeTiktokId =
+    websiteConfig.tiktokPixelId && /^[A-Z0-9]{10,30}$/i.test(websiteConfig.tiktokPixelId)
+      ? websiteConfig.tiktokPixelId
+      : "";
+
   return (
     <>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(jsonLd) }}
       />
+      {safeGaId && (
+        <>
+          <script async src={`https://www.googletagmanager.com/gtag/js?id=${safeGaId}`} />
+          <script
+            dangerouslySetInnerHTML={{
+              __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${safeGaId}');`,
+            }}
+          />
+        </>
+      )}
+      {safeMetaId && (
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','${safeMetaId}');fbq('track','PageView');`,
+          }}
+        />
+      )}
+      {safeTiktokId && (
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `!function(w,d,t){w.TiktokAnalyticsObject=t;var ttq=w[t]=w[t]||[];ttq.methods=["page","track","identify","instances","debug","on","off","once","ready","alias","group","enableCookie","disableCookie"];ttq.setAndDefer=function(t,e){t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}};for(var i=0;i<ttq.methods.length;i++)ttq.setAndDefer(ttq,ttq.methods[i]);ttq.instance=function(t){for(var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n]);return e};ttq.load=function(e,n){var i="https://analytics.tiktok.com/i18n/pixel/events.js";ttq._i=ttq._i||{};ttq._i[e]=[];ttq._i[e]._u=i;ttq._t=ttq._t||{};ttq._t[e]=+new Date;ttq._o=ttq._o||{};ttq._o[e]=n||{};var o=document.createElement("script");o.type="text/javascript";o.async=!0;o.src=i+"?sdkid="+e+"&lib="+t;var a=document.getElementsByTagName("script")[0];a.parentNode.insertBefore(o,a)};ttq.load('${safeTiktokId}');ttq.page();}(window,document,'ttq');`,
+          }}
+        />
+      )}
       <WebsiteRenderer card={publicData} config={websiteConfig} />
     </>
   );

@@ -167,6 +167,8 @@ export default async function BuilderPage({
       cardId={card.id}
       card={publicData}
       initialSubdomain={card.subdomain || ""}
+      initialCustomDomain={card.customDomain || ""}
+      isBusiness={isBiz}
       initialSeo={{
         seoTitle: card.seoTitle,
         seoDescription: card.seoDescription,
