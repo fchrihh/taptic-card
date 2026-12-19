@@ -36,6 +36,9 @@ import {
   MapPin,
   Award,
   Mail,
+  Menu,
+  X,
+  ChevronDown,
 } from "lucide-react";
 import jsQR from "jsqr";
 import QrModal from "./QrModal";
@@ -209,6 +212,7 @@ export default function OwnerDashboard({
   const [upgradeModalTarget, setUpgradeModalTarget] = useState<"PRO" | "BUSINESS" | null>(null);
   const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
   const [unreadInboxCount, setUnreadInboxCount] = useState(0);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   // Load unread form submissions count for active card
   useEffect(() => {
@@ -584,46 +588,91 @@ export default function OwnerDashboard({
   const maxProducts = isPro ? PLAN_LIMITS.PRO.maxProducts : PLAN_LIMITS.BASIC.maxProducts;
   const maxWifi = isPro ? PLAN_LIMITS.PRO.maxWifi : PLAN_LIMITS.BASIC.maxWifi;
 
-  const tabs: {
-    key: TabKey;
-    label: string;
-    shortLabel: string;
-    icon: React.ReactNode;
-    proOnly?: boolean;
-    bizOnly?: boolean;
-    badge?: number;
+  const navGroups: {
+    title: string;
+    items: {
+      key: TabKey;
+      label: string;
+      desc: string;
+      icon: React.ReactNode;
+      proOnly?: boolean;
+      bizOnly?: boolean;
+      badge?: number;
+    }[];
   }[] = [
-    { key: "profile", label: "Profil & SEO", shortLabel: "Profil", icon: <Store className="h-4 w-4" /> },
-    { key: "review", label: "Review", shortLabel: "Review", icon: <Star className="h-4 w-4" /> },
-    { key: "promo", label: "Promo & QRIS", shortLabel: "Promo", icon: <Tag className="h-4 w-4" /> },
-    { key: "wifi", label: "Wi-Fi", shortLabel: "Wi-Fi", icon: <Wifi className="h-4 w-4" /> },
-    { key: "socials", label: "Sosmed & Kontak", shortLabel: "Sosmed", icon: <Share2 className="h-4 w-4" /> },
-    { key: "catalog", label: "Katalog", shortLabel: "Katalog", icon: <ShoppingBag className="h-4 w-4" /> },
     {
-      key: "member",
-      label: "Member",
-      shortLabel: "Member",
-      icon: <Award className="h-4 w-4" />,
-      proOnly: true,
+      title: "Operasional",
+      items: [
+        {
+          key: "orders",
+          label: "Pesanan Masuk",
+          desc: "Kelola pesanan online, verifikasi QRIS, & layar KDS/TV",
+          icon: <ClipboardList className="h-4 w-4" />,
+          bizOnly: true,
+          badge: pendingOrdersCount,
+        },
+        {
+          key: "inbox",
+          label: "Pesan Website",
+          desc: "Kotak masuk formulir reservasi & konsultasi pelanggan",
+          icon: <Mail className="h-4 w-4" />,
+          proOnly: true,
+          badge: unreadInboxCount,
+        },
+        {
+          key: "member",
+          label: "Member Stamp",
+          desc: "Kelola stamp digital & penukaran hadiah pelanggan setia",
+          icon: <Award className="h-4 w-4" />,
+          proOnly: true,
+        },
+      ],
     },
     {
-      key: "inbox",
-      label: "Pesan",
-      shortLabel: "Pesan",
-      icon: <Mail className="h-4 w-4" />,
-      proOnly: true,
-      badge: unreadInboxCount,
-    },
-    {
-      key: "orders",
-      label: "Pesanan",
-      shortLabel: "Pesanan",
-      icon: <ClipboardList className="h-4 w-4" />,
-      bizOnly: true,
-      badge: pendingOrdersCount,
+      title: "Konten Kartu",
+      items: [
+        {
+          key: "profile",
+          label: "Profil & SEO",
+          desc: "Identitas usaha, logo, tema kartu, link cantik & subdomain",
+          icon: <Store className="h-4 w-4" />,
+        },
+        {
+          key: "catalog",
+          label: "Katalog & Menu",
+          desc: "Daftar produk, harga, HPP modal, stok, & varian menu",
+          icon: <ShoppingBag className="h-4 w-4" />,
+        },
+        {
+          key: "review",
+          label: "Google Review",
+          desc: "Cari usaha di Google Maps & atur tombol ulasan bintang 5",
+          icon: <Star className="h-4 w-4" />,
+        },
+        {
+          key: "promo",
+          label: "Promo & QRIS",
+          desc: "Banner promo, kode voucher, QRIS toko, jam buka & loyalty",
+          icon: <Tag className="h-4 w-4" />,
+        },
+        {
+          key: "wifi",
+          label: "Wi-Fi",
+          desc: "Atur jaringan Wi-Fi (single / multi SSID) & cetak QR Wi-Fi",
+          icon: <Wifi className="h-4 w-4" />,
+        },
+        {
+          key: "socials",
+          label: "Sosmed & Kontak",
+          desc: "Nomor WhatsApp, alamat, Google Maps & akun media sosial",
+          icon: <Share2 className="h-4 w-4" />,
+        },
+      ],
     },
   ];
 
+  const allTabItems = navGroups.flatMap((g) => g.items);
+  const activeTabMeta = allTabItems.find((t) => t.key === activeTab) || allTabItems[0];
   const publicSlug = isPro && current.customSlug ? current.customSlug : current.slug;
   const activeDaysSet = new Set(
     (current.openDays || "")
@@ -632,461 +681,391 @@ export default function OwnerDashboard({
       .filter(Boolean)
   );
 
-  return (
-    <div className="min-h-screen bg-slate-50 pb-[calc(6rem+env(safe-area-inset-bottom))]">
-      {/* Header — 1-Row Sleek Mobile App Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 px-3.5 py-2.5 sm:px-6 sm:py-3">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-            <Link href="/" className="shrink-0">
-              <img
-                src="/logo-taptic.png"
-                alt="TapTic Card"
-                className="h-7 w-auto object-contain sm:h-10"
-              />
-            </Link>
-            <div className="min-w-0 border-l border-slate-200 pl-2 sm:pl-3">
-              <h1 className="truncate text-xs font-extrabold text-slate-900 sm:text-base">
-                Dashboard Owner
-              </h1>
-              <p className="truncate text-[11px] text-slate-500 sm:text-xs">Halo, {userName}</p>
-            </div>
-          </div>
+  const sidebarContent = (
+    <div className="flex h-full flex-col bg-white">
+      {/* Brand & Store Switcher */}
+      <div className="border-b border-slate-200 px-4 py-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <Link href="/" className="flex items-center gap-2">
+            <img src="/logo-taptic.png" alt="TapTic" className="h-7 w-auto object-contain" />
+          </Link>
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(false)}
+            aria-label="Tutup menu"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 lg:hidden"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            {userRole === "ADMIN" && (
-              <Link
-                href="/admin"
-                title="Panel Super Admin"
-                aria-label="Panel Super Admin"
-                className="inline-flex h-9 items-center justify-center gap-1 rounded-xl border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:h-auto sm:py-1.5"
-              >
-                <Shield className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-                <span className="hidden sm:inline">Admin</span>
-              </Link>
+        <div className="mt-3 flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/80 p-2.5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white">
+            {current.logoUrl ? (
+              <img
+                src={current.logoUrl}
+                alt={current.businessName || "Logo"}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <Store className="h-4 w-4 text-slate-400" />
             )}
-            <Link
-              href="/profile"
-              title="Profil Akun"
-              aria-label="Profil Akun"
-              className="inline-flex h-9 items-center justify-center gap-1 rounded-xl border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:h-auto sm:py-1.5"
-            >
-              <User className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-              <span className="hidden sm:inline">Profil</span>
-            </Link>
-            <Link
-              href="/activate"
-              title="Aktivasi Kartu Baru"
-              aria-label="Aktivasi Kartu Baru"
-              className="inline-flex h-9 items-center justify-center gap-1 rounded-xl border border-blue-200 bg-blue-50 px-2.5 text-xs font-bold text-blue-700 hover:bg-blue-100 sm:h-auto sm:py-1.5"
-            >
-              <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-              <span className="hidden sm:inline">Aktivasi Kartu</span>
-            </Link>
-            <button
-              type="button"
-              onClick={handleLogout}
-              title="Keluar"
-              aria-label="Keluar"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-600 hover:bg-red-50 hover:text-red-600 sm:h-auto sm:w-auto sm:p-2"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
+          </div>
+          <div className="min-w-0 flex-1">
+            {cards.length > 1 ? (
+              <select
+                value={selectedIdx}
+                onChange={(e) => {
+                  setSelectedIdx(Number(e.target.value));
+                  setIsDirty(false);
+                }}
+                aria-label="Pilih Usaha"
+                className="w-full truncate bg-transparent text-xs font-bold text-slate-900 outline-none"
+              >
+                {cards.map((c, idx) => (
+                  <option key={c.id} value={idx}>
+                    {c.businessName || c.slug}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <div className="truncate text-xs font-bold text-slate-900">
+                {current.businessName || "Kartu Bisnis"}
+              </div>
+            )}
+            <div className="mt-0.5 flex items-center gap-1.5">
+              <span className="truncate font-mono text-[10px] text-slate-500">/c/{publicSlug}</span>
+              <span className="shrink-0 rounded bg-slate-200/80 px-1.5 py-0.5 text-[9px] font-bold text-slate-700">
+                {effectivePlan}
+              </span>
+            </div>
           </div>
         </div>
-      </header>
+      </div>
 
-      <main className="mx-auto max-w-4xl space-y-3.5 px-3 pt-3.5 sm:space-y-5 sm:px-6 sm:pt-5">
-        {/* Mobile-First Business Hero Card & Symmetrical Quick Actions */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs sm:p-5">
-          {/* Store Identity Row */}
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 sm:h-14 sm:w-14">
-              {current.logoUrl ? (
-                <img
-                  src={current.logoUrl}
-                  alt={current.businessName || "Logo Usaha"}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <Store className="h-6 w-6 text-slate-400" />
-              )}
+      {/* Grouped Navigation */}
+      <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+        {navGroups.map((group) => (
+          <div key={group.title}>
+            <div className="mb-1.5 px-2.5 text-[11px] font-semibold text-slate-400">
+              {group.title}
             </div>
-
-            <div className="min-w-0 flex-1">
-              {cards.length > 1 ? (
-                <div>
-                  <label className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                    Pilih Usaha / Kartu ({cards.length})
-                  </label>
-                  <select
-                    value={selectedIdx}
-                    onChange={(e) => {
-                      setSelectedIdx(Number(e.target.value));
-                      setIsDirty(false);
+            <div className="space-y-0.5">
+              {group.items.map((tab) => {
+                const active = activeTab === tab.key;
+                const locked = (tab.proOnly && !isPro) || (tab.bizOnly && !isBiz);
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(tab.key);
+                      setMobileNavOpen(false);
                     }}
-                    className="w-full rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-sm font-bold text-slate-900 outline-none focus:border-blue-500"
+                    className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold transition ${
+                      active
+                        ? "bg-blue-50 text-blue-700"
+                        : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900"
+                    }`}
                   >
-                    {cards.map((c, idx) => (
-                      <option key={c.id} value={idx}>
-                        {c.businessName || c.slug} (/c/{c.slug})
-                      </option>
-                    ))}
-                  </select>
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-slate-500">
-                    <span
-                      className={`rounded-full px-2 py-0.5 font-sans text-[10px] font-extrabold ${
-                        effectivePlan === "BUSINESS"
-                          ? "bg-indigo-100 text-indigo-800"
-                          : effectivePlan === "PRO"
-                          ? "bg-amber-100 text-amber-800"
-                          : "bg-slate-100 text-slate-600"
-                      }`}
-                    >
-                      {effectivePlan}
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <span className={active ? "text-blue-600" : "text-slate-400"}>{tab.icon}</span>
+                      <span className="truncate">{tab.label}</span>
                     </span>
-                    <span>/c/{publicSlug}</span>
-                    {isPro && current.subdomain && (
-                      <span className="truncate text-indigo-600">
-                        • {current.subdomain}.taptic.my.id
-                      </span>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div className="flex items-center gap-2">
-                    <h2 className="truncate text-base font-extrabold text-slate-900 sm:text-lg">
-                      {current.businessName || "Kartu Bisnis Anda"}
-                    </h2>
-                    <span
-                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
-                        effectivePlan === "BUSINESS"
-                          ? "bg-indigo-100 text-indigo-800"
-                          : effectivePlan === "PRO"
-                          ? "bg-amber-100 text-amber-800"
-                          : "bg-slate-100 text-slate-600"
-                      }`}
-                    >
-                      {effectivePlan}
+                    <span className="flex shrink-0 items-center gap-1">
+                      {tab.badge && tab.badge > 0 ? (
+                        <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white tabular-nums">
+                          {tab.badge}
+                        </span>
+                      ) : null}
+                      {locked && <Lock className="h-3 w-3 text-slate-400" />}
                     </span>
-                  </div>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] text-slate-500">
-                    <span>/c/{publicSlug}</span>
-                    {isPro && current.subdomain && (
-                      <span className="truncate text-indigo-600">
-                        • {current.subdomain}.taptic.my.id
-                      </span>
-                    )}
-                  </div>
-                </>
-              )}
+                  </button>
+                );
+              })}
             </div>
           </div>
+        ))}
 
-          {/* Symmetrical 2x2 Action Grid on Mobile, 4-Column Row on Desktop */}
-          <div className="mt-3.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {/* Tools & External Workspace Shortcuts */}
+        <div>
+          <div className="mb-1.5 px-2.5 text-[11px] font-semibold text-slate-400">
+            Alat &amp; Publikasi
+          </div>
+          <div className="space-y-0.5">
             <Link
               href={`/pos/${current.id}`}
               target="_blank"
-              className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white shadow-2xs transition active:scale-[0.98] hover:bg-emerald-700"
+              className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-100/80 hover:text-slate-900"
             >
-              <ShoppingCart className="h-4 w-4 shrink-0" />
-              <span>Kasir POS</span>
-              {!isBiz && <Lock className="h-3 w-3 opacity-80" />}
+              <span className="flex items-center gap-2.5">
+                <ShoppingCart className="h-4 w-4 text-slate-400" />
+                <span>Kasir POS</span>
+              </span>
+              {!isBiz ? (
+                <Lock className="h-3 w-3 text-slate-400" />
+              ) : (
+                <ExternalLink className="h-3 w-3 text-slate-400" />
+              )}
             </Link>
-
             <Link
               href={`/builder/${current.id}`}
-              className="flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2.5 text-xs font-bold text-white shadow-2xs transition active:scale-[0.98] hover:bg-indigo-700"
+              className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-100/80 hover:text-slate-900"
             >
-              <Globe className="h-4 w-4 shrink-0" />
-              <span className="truncate">Website</span>
-              {!isPro && <Lock className="h-3 w-3 opacity-80" />}
+              <span className="flex items-center gap-2.5">
+                <Globe className="h-4 w-4 text-slate-400" />
+                <span>Website Builder</span>
+              </span>
+              {!isPro && <Lock className="h-3 w-3 text-slate-400" />}
             </Link>
-
             <Link
               href={`/c/${publicSlug}`}
               target="_blank"
-              className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2.5 text-xs font-bold text-white shadow-2xs transition active:scale-[0.98] hover:bg-slate-800"
+              className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-100/80 hover:text-slate-900"
             >
-              <Eye className="h-4 w-4 shrink-0" />
-              <span>Lihat Kartu</span>
-              <ExternalLink className="h-3 w-3 opacity-80" />
+              <span className="flex items-center gap-2.5">
+                <Eye className="h-4 w-4 text-slate-400" />
+                <span>Lihat Kartu Publik</span>
+              </span>
+              <ExternalLink className="h-3 w-3 text-slate-400" />
             </Link>
-
             <button
               type="button"
-              onClick={() => setShowQr(true)}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-bold text-slate-800 transition active:scale-[0.98] hover:bg-slate-100"
+              onClick={() => {
+                setShowQr(true);
+                setMobileNavOpen(false);
+              }}
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-600 transition hover:bg-slate-100/80 hover:text-slate-900"
             >
-              <QrCode className="h-4 w-4 shrink-0 text-blue-600" />
-              <span>QR Kartu</span>
+              <QrCode className="h-4 w-4 text-slate-400" />
+              <span>Tampilkan QR Kartu</span>
             </button>
           </div>
+        </div>
+      </nav>
 
-          {/* Detailed Analytics Strip — Clean 1-Row 5-Tile Grid on All Devices */}
-          {isPro ? (
-            <div className="mt-3.5 grid grid-cols-5 gap-1.5 border-t border-slate-100 pt-3 text-center sm:gap-2">
-              <div className="rounded-xl bg-slate-50 px-1 py-2 sm:px-2">
-                <div className="text-[10px] font-semibold text-slate-500">Tap</div>
-                <div className="mt-0.5 text-sm font-extrabold text-slate-900 sm:text-base">
-                  {current.viewsCount}
-                </div>
-              </div>
-              <div className="rounded-xl bg-amber-50/80 px-1 py-2 sm:px-2">
-                <div className="text-[10px] font-semibold text-amber-700">Review</div>
-                <div className="mt-0.5 text-sm font-extrabold text-amber-700 sm:text-base">
-                  {current.reviewClicks}
-                </div>
-              </div>
-              <div className="rounded-xl bg-emerald-50/80 px-1 py-2 sm:px-2">
-                <div className="text-[10px] font-semibold text-emerald-700">WA</div>
-                <div className="mt-0.5 text-sm font-extrabold text-emerald-700 sm:text-base">
-                  {current.whatsappClicks}
-                </div>
-              </div>
-              <div className="rounded-xl bg-blue-50/80 px-1 py-2 sm:px-2">
-                <div className="text-[10px] font-semibold text-blue-700">Sosmed</div>
-                <div className="mt-0.5 text-sm font-extrabold text-blue-700 sm:text-base">
-                  {current.socialClicks}
-                </div>
-              </div>
-              <div className="rounded-xl bg-rose-50/80 px-1 py-2 sm:px-2">
-                <div className="text-[10px] font-semibold text-rose-700">Maps</div>
-                <div className="mt-0.5 text-sm font-extrabold text-rose-700 sm:text-base">
-                  {current.mapsClicks}
-                </div>
+      {/* Compact Subscription Card in Sidebar Footer */}
+      <div className="border-t border-slate-200 p-3">
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
+              <Crown className="h-3.5 w-3.5 text-blue-600" />
+              Paket {effectivePlan}
+            </span>
+            {isPro && (
+              <span
+                className={`rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                  remainingDays !== null && remainingDays <= 7
+                    ? "bg-red-100 text-red-700"
+                    : "bg-slate-200/80 text-slate-700"
+                }`}
+              >
+                {remainingDays !== null ? `${remainingDays} hr` : "Lifetime"}
+              </span>
+            )}
+          </div>
+          {isPro && current.subdomain && (
+            <div className="mt-1 truncate font-mono text-[10px] text-slate-500">
+              {current.subdomain}.taptic.my.id
+            </div>
+          )}
+          {(!isBiz || remainingDays !== null) && (
+            <button
+              type="button"
+              onClick={() => {
+                setUpgradeModalTarget(isPro ? "BUSINESS" : "PRO");
+                setMobileNavOpen(false);
+              }}
+              className="mt-2.5 w-full rounded-lg border border-slate-300 bg-white py-1.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-100"
+            >
+              {isBiz ? "Perpanjang BUSINESS" : isPro ? "Upgrade ke BUSINESS" : "Upgrade ke PRO"}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      {/* Desktop Fixed Left Sidebar */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-slate-200 lg:block">
+        {sidebarContent}
+      </aside>
+
+      {/* Mobile Slide-Over Sidebar Drawer */}
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
+            onClick={() => setMobileNavOpen(false)}
+          />
+          <div className="relative z-10 h-full w-72 max-w-[85vw] shadow-2xl">
+            {sidebarContent}
+          </div>
+        </div>
+      )}
+
+      {/* Main Workspace Area */}
+      <div className="flex min-h-screen flex-col pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pl-64">
+        {/* Clean Sticky Top Workspace Header */}
+        <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur-md">
+          <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(true)}
+                aria-label="Buka menu navigasi"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 lg:hidden"
+              >
+                <Menu className="h-4 w-4" />
+              </button>
+              <div className="min-w-0">
+                <h1 className="truncate text-sm font-bold text-slate-900 sm:text-base">
+                  {activeTabMeta.label}
+                </h1>
+                <p className="hidden truncate text-xs text-slate-500 sm:block">
+                  {activeTabMeta.desc}
+                </p>
               </div>
             </div>
+
+            <div className="flex shrink-0 items-center gap-1.5">
+              {userRole === "ADMIN" && (
+                <Link
+                  href="/admin"
+                  title="Panel Super Admin"
+                  aria-label="Panel Super Admin"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  <Shield className="h-3.5 w-3.5 text-slate-500" />
+                  <span className="hidden sm:inline">Admin</span>
+                </Link>
+              )}
+              <Link
+                href="/activate"
+                title="Aktivasi Kartu Baru"
+                aria-label="Aktivasi Kartu Baru"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <Plus className="h-3.5 w-3.5 text-slate-500" />
+                <span className="hidden sm:inline">Aktivasi Kartu</span>
+              </Link>
+              <Link
+                href="/profile"
+                title={`Profil (${userName})`}
+                aria-label="Profil Akun"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <User className="h-3.5 w-3.5 text-slate-500" />
+                <span className="hidden md:inline">Akun</span>
+              </Link>
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="Keluar"
+                aria-label="Keluar"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Mobile Quick Switcher Strip (replaces bulky 4-button + 9-grid stack) */}
+          <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-4 py-2 lg:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              className="inline-flex min-w-0 items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-800"
+            >
+              <span className="truncate">{current.businessName || "Usaha"}</span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+            </button>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Link
+                href={`/pos/${current.id}`}
+                target="_blank"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700"
+              >
+                <ShoppingCart className="h-3.5 w-3.5 text-slate-500" /> POS
+              </Link>
+              <Link
+                href={`/builder/${current.id}`}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700"
+              >
+                <Globe className="h-3.5 w-3.5 text-slate-500" /> Web
+              </Link>
+              <button
+                type="button"
+                onClick={() => setShowQr(true)}
+                aria-label="Tampilkan QR Kartu"
+                className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-700"
+              >
+                <QrCode className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-4xl flex-1 space-y-4 px-4 pt-4 sm:px-6 sm:pt-5">
+          {/* Expiry Alert Banner (only shown when plan is expiring in <= 7 days) */}
+          {isPro && remainingDays !== null && remainingDays <= 7 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+              <span>
+                Masa aktif paket <strong>{effectivePlan}</strong> tersisa{" "}
+                <strong>{remainingDays} hari</strong>. Perpanjang agar semua fitur tetap berjalan.
+              </span>
+              <button
+                type="button"
+                onClick={() => setUpgradeModalTarget(isBiz ? "BUSINESS" : "PRO")}
+                className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700"
+              >
+                Perpanjang Sekarang
+              </button>
+            </div>
+          )}
+
+          {/* Clean Neutral Analytics Strip (1 compact row, tabular-nums) */}
+          {isPro ? (
+            <div className="grid grid-cols-5 divide-x divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
+              {[
+                { label: "Tap Kartu", val: current.viewsCount },
+                { label: "Review", val: current.reviewClicks },
+                { label: "WhatsApp", val: current.whatsappClicks },
+                { label: "Sosmed", val: current.socialClicks },
+                { label: "Maps", val: current.mapsClicks },
+              ].map((m) => (
+                <div key={m.label} className="px-2 py-2.5 text-center sm:px-4">
+                  <div className="truncate text-[10px] font-medium text-slate-500 sm:text-xs">
+                    {m.label}
+                  </div>
+                  <div className="mt-0.5 text-sm font-bold text-slate-900 tabular-nums sm:text-lg">
+                    {m.val}
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : (
-            <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs">
-              <span className="text-slate-500">
-                Total Tap: <strong className="text-slate-900">{current.viewsCount}</strong>
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs">
+              <span className="text-slate-600">
+                Total Tap Kartu:{" "}
+                <strong className="font-bold text-slate-900 tabular-nums">
+                  {current.viewsCount}
+                </strong>
               </span>
               <button
                 type="button"
                 onClick={() => setUpgradeModalTarget("PRO")}
-                className="inline-flex items-center gap-1 font-bold text-amber-700 hover:underline"
+                className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline"
               >
                 <Lock className="h-3 w-3" /> Buka Statistik Lengkap (PRO)
               </button>
             </div>
           )}
-        </div>
 
-        {/* Plan Status Banner — 3-Tier (BUSINESS / PRO / BASIC) */}
-        <div
-          className={`flex flex-col justify-between gap-2.5 rounded-2xl border p-3.5 sm:flex-row sm:items-center sm:p-4 ${
-            isPro && remainingDays !== null && remainingDays <= 3
-              ? "border-red-300 bg-gradient-to-r from-red-50 to-orange-50"
-              : isPro && remainingDays !== null && remainingDays <= 7
-              ? "border-orange-300 bg-gradient-to-r from-orange-50 to-amber-50"
-              : isBiz
-              ? "border-indigo-200/80 bg-gradient-to-r from-indigo-50/80 to-purple-50/50"
-              : isPro
-              ? "border-amber-200/80 bg-gradient-to-r from-amber-50/80 to-orange-50/40"
-              : "border-slate-200 bg-white"
-          }`}
-        >
-          <div className="flex items-center gap-3">
-            <div
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl sm:h-10 sm:w-10 ${
-                isPro && remainingDays !== null && remainingDays <= 3
-                  ? "bg-red-600 text-white"
-                  : isBiz
-                  ? "bg-indigo-600 text-white"
-                  : isPro
-                  ? "bg-amber-500 text-white"
-                  : "bg-slate-100 text-slate-500"
-              }`}
-            >
-              <Crown className="h-4 w-4 sm:h-5 sm:w-5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              {isBiz ? (
-                <>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span
-                      className={`text-xs font-extrabold sm:text-sm ${
-                        remainingDays !== null && remainingDays <= 3
-                          ? "text-red-900"
-                          : "text-indigo-950"
-                      }`}
-                    >
-                      {remainingDays !== null && remainingDays <= 7
-                        ? "Segera Perpanjang BUSINESS!"
-                        : "TapTic BUSINESS Aktif"}
-                    </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                        remainingDays !== null && remainingDays <= 3
-                          ? "bg-red-600 text-white"
-                          : remainingDays !== null && remainingDays <= 7
-                          ? "bg-orange-500 text-white"
-                          : "bg-indigo-200/80 text-indigo-900"
-                      }`}
-                    >
-                      {remainingDays !== null ? `Sisa ${remainingDays} hari` : "Lifetime"}
-                    </span>
-                  </div>
-                  <p
-                    className={`mt-0.5 text-[11px] leading-snug sm:text-xs ${
-                      remainingDays !== null && remainingDays <= 3
-                        ? "text-red-700"
-                        : "text-indigo-900/75"
-                    }`}
-                  >
-                    {remainingDays !== null && remainingDays <= 7
-                      ? `Berakhir ${remainingDays} hari lagi. Perpanjang agar POS, QRIS Dinamis, Tutup Shift & Website tetap aktif.`
-                      : "Semua fitur lengkap aktif: Kasir POS, Self-Order QRIS Dinamis, Tutup Shift, Laba Bersih HPP & Website SEO."}
-                  </p>
-                </>
-              ) : isPro ? (
-                <>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span
-                      className={`text-xs font-extrabold sm:text-sm ${
-                        remainingDays !== null && remainingDays <= 3
-                          ? "text-red-900"
-                          : "text-amber-950"
-                      }`}
-                    >
-                      {remainingDays !== null && remainingDays <= 7
-                        ? "Segera Perpanjang PRO!"
-                        : "TapTic PRO Aktif"}
-                    </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                        remainingDays !== null && remainingDays <= 3
-                          ? "bg-red-600 text-white"
-                          : remainingDays !== null && remainingDays <= 7
-                          ? "bg-orange-500 text-white"
-                          : "bg-amber-200/80 text-amber-900"
-                      }`}
-                    >
-                      {remainingDays !== null ? `Sisa ${remainingDays} hari` : "Lifetime"}
-                    </span>
-                  </div>
-                  <p
-                    className={`mt-0.5 text-[11px] leading-snug sm:text-xs ${
-                      remainingDays !== null && remainingDays <= 3
-                        ? "text-red-700"
-                        : "text-amber-800/80"
-                    }`}
-                  >
-                    {remainingDays !== null && remainingDays <= 7
-                      ? `Berakhir ${remainingDays} hari lagi. Perpanjang PRO atau naik ke BUSINESS untuk buka Kasir POS & QRIS Dinamis.`
-                      : "Website Builder, Subdomain SEO, Wi-Fi & Unlimited Katalog aktif. Upgrade ke BUSINESS untuk Kasir POS & Self-Order!"}
-                  </p>
-                </>
-              ) : (
-                <>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-extrabold text-slate-900 sm:text-sm">
-                      Paket BASIC
-                    </span>
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
-                      Gratis Selamanya
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-[11px] leading-snug text-slate-500 sm:text-xs">
-                    Maks. 2 Sosmed &amp; 5 Katalog. Upgrade ke PRO (Website) atau BUSINESS (POS &amp; QRIS Dinamis)!
-                  </p>
-                </>
-              )}
-            </div>
-          </div>
-
-          {(!isBiz || remainingDays !== null) && (
-            <button
-              type="button"
-              onClick={() => setUpgradeModalTarget(isPro ? "BUSINESS" : "PRO")}
-              className={`inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold shadow-2xs transition sm:w-auto sm:py-2.5 ${
-                isBiz
-                  ? "border border-indigo-300 bg-white text-indigo-900 hover:bg-indigo-50"
-                  : isPro
-                  ? "bg-indigo-600 text-white hover:bg-indigo-700"
-                  : "bg-amber-500 text-white hover:bg-amber-600"
-              }`}
-            >
-              <Crown className="h-3.5 w-3.5" />
-              {isBiz ? "Perpanjang BUSINESS" : isPro ? "Upgrade ke BUSINESS" : "Upgrade ke PRO"}
-            </button>
-          )}
-        </div>
-
-        {/* Navigation Menu — Zero-Scroll 4-Col App Grid on Mobile, Sleek Horizontal Bar on Desktop */}
-        <div>
-          {/* Mobile Grid Navigation */}
-          <div className="grid grid-cols-4 gap-1.5 sm:hidden">
-            {tabs.map((tab) => {
-              const active = activeTab === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setActiveTab(tab.key)}
-                  className={`relative flex flex-col items-center justify-center gap-1 rounded-2xl border px-1.5 py-2.5 text-center transition active:scale-[0.97] ${
-                    active
-                      ? "border-blue-600 bg-blue-600 text-white shadow-sm"
-                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                  }`}
-                >
-                  <span className={active ? "text-white" : "text-slate-500"}>{tab.icon}</span>
-                  <span className="w-full truncate text-[11px] font-bold leading-tight">
-                    {tab.shortLabel}
-                  </span>
-                  {tab.badge && tab.badge > 0 ? (
-                    <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-extrabold leading-none text-white">
-                      {tab.badge}
-                    </span>
-                  ) : null}
-                  {((tab.proOnly && !isPro) || (tab.bizOnly && !isBiz)) && (
-                    <Lock
-                      className={`absolute right-1.5 top-1.5 h-2.5 w-2.5 ${
-                        active ? "text-white/80" : tab.bizOnly ? "text-indigo-500" : "text-amber-500"
-                      }`}
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Desktop Horizontal Tabs */}
-          <div className="no-scrollbar hidden gap-1.5 overflow-x-auto pb-1 sm:flex">
-            {tabs.map((tab) => {
-              const active = activeTab === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setActiveTab(tab.key)}
-                  className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
-                    active
-                      ? "bg-blue-600 text-white shadow-xs"
-                      : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
-                  }`}
-                >
-                  {tab.icon}
-                  {tab.label}
-                  {tab.badge && tab.badge > 0 ? (
-                    <span className="rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
-                      {tab.badge}
-                    </span>
-                  ) : null}
-                  {((tab.proOnly && !isPro) || (tab.bizOnly && !isBiz)) && (
-                    <Lock className="h-3 w-3 opacity-70" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Tab Content Panel */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6">
+          {/* Tab Content Panel */}
+          <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
           {/* TAB 1: PROFIL & TAMPILAN */}
           {activeTab === "profile" && (
             <div className="space-y-5">
@@ -3325,31 +3304,32 @@ export default function OwnerDashboard({
           )}
         </div>
       </main>
+      </div>
 
-      {/* Floating Toast / Error Pill (always visible near thumb on mobile) */}
+      {/* Floating Toast / Error Pill */}
       {(toast || error) && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-4">
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-4 lg:left-64">
           {toast ? (
-            <div className="pointer-events-auto flex max-w-md items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg sm:text-sm">
+            <div className="pointer-events-auto flex max-w-md items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg sm:text-sm">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               <span>{toast}</span>
             </div>
           ) : (
-            <div className="pointer-events-auto max-w-md rounded-2xl border border-red-200 bg-red-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg sm:text-sm">
+            <div className="pointer-events-auto max-w-md rounded-xl border border-red-200 bg-red-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg sm:text-sm">
               {error}
             </div>
           )}
         </div>
       )}
 
-      {/* Sticky Save Footer (hidden on Orders, Inbox & Member tabs which auto-save) */}
+      {/* Sticky Save Footer (aligned with workspace on desktop) */}
       {activeTab !== "orders" && activeTab !== "member" && activeTab !== "inbox" && (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200/90 bg-white/95 px-3 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-4px_20px_-6px_rgba(15,23,42,0.08)] backdrop-blur-md">
-          <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 sm:px-3">
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 px-4 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur-md lg:left-64">
+          <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 sm:px-2">
             <p className="hidden text-xs text-slate-500 sm:block">
               {isDirty ? (
                 <span className="font-semibold text-amber-700">
-                  Ada perubahan yang belum disimpan — klik Simpan Perubahan sebelum keluar.
+                  Ada perubahan belum disimpan — klik Simpan Perubahan sebelum keluar.
                 </span>
               ) : (
                 "Setiap perubahan langsung tampil di halaman kartu publik Anda."
@@ -3359,7 +3339,7 @@ export default function OwnerDashboard({
               type="button"
               disabled={saving || uploading}
               onClick={handleSave}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-extrabold text-white shadow-sm transition active:scale-[0.99] hover:bg-blue-700 disabled:opacity-60 sm:w-auto"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-2xs transition hover:bg-blue-700 disabled:opacity-60 sm:w-auto"
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
               {saving ? "Menyimpan..." : "Simpan Perubahan"}
