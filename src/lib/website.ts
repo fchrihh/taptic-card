@@ -43,6 +43,7 @@ export interface WebsiteBlockBase {
   type: WebsiteBlockType;
   visible: boolean;
   surface?: "default" | "tinted";
+  padding?: "compact" | "normal" | "spacious";
 }
 
 export interface StatItem {
@@ -200,6 +201,56 @@ export type WebsiteBlock =
   | CtaBlock
   | ContactBlock;
 
+export interface NavLinkItem {
+  label: string;
+  url: string;
+}
+
+export interface NavbarConfig {
+  visible: boolean;
+  sticky: boolean;
+  style: "auto" | "light" | "dark";
+  brandText: string;
+  showLogo: boolean;
+  showHours: boolean;
+  linksMode: "auto" | "custom";
+  customLinks: NavLinkItem[];
+}
+
+export interface FooterConfig {
+  visible: boolean;
+  style: "auto" | "light" | "dark";
+  tagline: string;
+  copyrightText: string;
+  links: NavLinkItem[];
+}
+
+export const DEFAULT_NAVBAR: NavbarConfig = {
+  visible: true,
+  sticky: true,
+  style: "auto",
+  brandText: "",
+  showLogo: true,
+  showHours: true,
+  linksMode: "auto",
+  customLinks: [
+    { label: "Tentang", url: "#about" },
+    { label: "Katalog", url: "#catalog" },
+    { label: "Kontak", url: "#contact" },
+  ],
+};
+
+export const DEFAULT_FOOTER: FooterConfig = {
+  visible: true,
+  style: "auto",
+  tagline: "",
+  copyrightText: "",
+  links: [
+    { label: "Katalog", url: "#catalog" },
+    { label: "Kontak", url: "#contact" },
+  ],
+};
+
 export interface WebsiteConfig {
   preset: WebsitePreset;
   primaryColor: string;
@@ -209,6 +260,9 @@ export interface WebsiteConfig {
   navCtaText: string;
   navCtaUrl: string;
   showFloatingWa?: boolean;
+  showPromoStrip?: boolean;
+  navbar?: NavbarConfig;
+  footer?: FooterConfig;
   blocks: WebsiteBlock[];
 }
 
@@ -1328,6 +1382,21 @@ export function parseWebsiteConfig(
       navCtaText: parsed.navCtaText ?? "Hubungi Kami",
       navCtaUrl: parsed.navCtaUrl ?? "#contact",
       showFloatingWa: parsed.showFloatingWa ?? true,
+      showPromoStrip: parsed.showPromoStrip ?? true,
+      navbar: {
+        ...DEFAULT_NAVBAR,
+        ...(parsed.navbar || {}),
+        customLinks: Array.isArray(parsed.navbar?.customLinks)
+          ? parsed.navbar.customLinks
+          : DEFAULT_NAVBAR.customLinks,
+      },
+      footer: {
+        ...DEFAULT_FOOTER,
+        ...(parsed.footer || {}),
+        links: Array.isArray(parsed.footer?.links)
+          ? parsed.footer.links
+          : DEFAULT_FOOTER.links,
+      },
       blocks: parsed.blocks,
     };
   } catch {

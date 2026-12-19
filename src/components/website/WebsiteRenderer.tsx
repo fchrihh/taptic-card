@@ -30,7 +30,12 @@ import {
 import SiteIcon from "./SiteIcon";
 import type { PublicCardData } from "@/components/PublicCardView";
 import type { WifiNetworkItem } from "@/lib/wifi";
-import type { BlogPostItem, WebsiteConfig } from "@/lib/website";
+import {
+  DEFAULT_FOOTER,
+  DEFAULT_NAVBAR,
+  type BlogPostItem,
+  type WebsiteConfig,
+} from "@/lib/website";
 import { THEME_PRESETS, isHexColorDark } from "@/lib/website";
 import { buildWifiQrPayload, formatRupiah, getAppBaseUrl, normalizeWhatsApp } from "@/lib/utils";
 import { calcTotals } from "@/lib/pos";
@@ -348,8 +353,21 @@ export default function WebsiteRenderer({
     }
   }
 
+  const navbarCfg = {
+    ...DEFAULT_NAVBAR,
+    ...(config.navbar || {}),
+    customLinks: Array.isArray(config.navbar?.customLinks)
+      ? config.navbar.customLinks
+      : DEFAULT_NAVBAR.customLinks,
+  };
+  const footerCfg = {
+    ...DEFAULT_FOOTER,
+    ...(config.footer || {}),
+    links: Array.isArray(config.footer?.links) ? config.footer.links : DEFAULT_FOOTER.links,
+  };
+
   const visibleBlocks = config.blocks.filter((b) => b.visible);
-  const navLinks = visibleBlocks
+  const autoNavLinks = visibleBlocks
     .filter((b) => ["about", "pricing", "catalog", "gallery", "blog", "contact"].includes(b.type))
     .map((b) => ({
       href: `#${b.type}`,
@@ -366,6 +384,19 @@ export default function WebsiteRenderer({
                   ? "Artikel"
                   : "Kontak",
     }));
+
+  const navLinks =
+    navbarCfg.linksMode === "custom"
+      ? navbarCfg.customLinks
+          .filter((l) => l.label.trim())
+          .map((l) => ({ href: l.url.trim() || "#", label: l.label.trim() }))
+      : autoNavLinks;
+
+  const navIsDark =
+    navbarCfg.style === "dark" ? true : navbarCfg.style === "light" ? false : isDark;
+  const footerIsDark =
+    footerCfg.style === "dark" ? true : footerCfg.style === "light" ? false : isDark;
+  const navBrandTitle = navbarCfg.brandText.trim() || card.businessName || "Website Usaha";
 
   const textMain = isDark ? "text-slate-100" : "text-slate-900";
   const textMuted = isDark ? "text-slate-400" : "text-slate-600";
@@ -398,107 +429,134 @@ export default function WebsiteRenderer({
     >
       <link rel="stylesheet" href={googleFontHref} />
       {/* Top Navbar */}
-      <header
-        className={`sticky top-0 z-30 border-b backdrop-blur ${
-          isDark ? "border-slate-800 bg-slate-950/85" : "border-slate-200/80 bg-white/85"
-        }`}
-      >
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 @sm:px-6">
-          <a href="#" className="flex min-w-0 items-center gap-2.5">
-            {card.logoUrl ? (
-              <img
-                src={card.logoUrl}
-                alt={card.businessName}
-                className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-xs"
-              />
-            ) : (
-              <span
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white"
-                style={{ backgroundColor: primary }}
-              >
-                <Store className="h-5 w-5" />
-              </span>
-            )}
-            <div className="min-w-0">
-              <div className="truncate text-sm font-extrabold leading-tight">
-                {card.businessName || "Website Usaha"}
-              </div>
-              {card.showHours && isOpenNow !== null && (
-                <div className="flex items-center gap-1 text-[10px] font-bold">
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      isOpenNow ? "bg-emerald-500" : "bg-rose-500"
-                    }`}
+      {navbarCfg.visible && (
+        <header
+          data-block-id="__navbar__"
+          onClick={
+            previewMode && onSelectBlock
+              ? (e) => {
+                  e.preventDefault();
+                  onSelectBlock("__navbar__");
+                }
+              : undefined
+          }
+          className={`${navbarCfg.sticky ? "sticky top-0 z-30" : "relative z-20"} border-b backdrop-blur transition-shadow ${
+            navIsDark
+              ? "border-slate-800 bg-slate-950/90 text-slate-100"
+              : "border-slate-200/80 bg-white/90 text-slate-900"
+          } ${
+            previewMode
+              ? selectedBlockId === "__navbar__"
+                ? "cursor-pointer ring-2 ring-blue-500 ring-inset"
+                : "cursor-pointer hover:ring-1 hover:ring-blue-400/60 hover:ring-inset"
+              : ""
+          }`}
+        >
+          <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 @sm:px-6">
+            <a href="#" className="flex min-w-0 items-center gap-2.5">
+              {navbarCfg.showLogo &&
+                (card.logoUrl ? (
+                  <img
+                    src={card.logoUrl}
+                    alt={navBrandTitle}
+                    className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-xs"
                   />
-                  <span className={isOpenNow ? "text-emerald-600" : "text-rose-500"}>
-                    {isOpenNow ? "Buka" : "Tutup"} • {card.openTime}–{card.closeTime}
+                ) : (
+                  <span
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white"
+                    style={{ backgroundColor: primary }}
+                  >
+                    <Store className="h-5 w-5" />
                   </span>
+                ))}
+              <div className="min-w-0">
+                <div className="truncate text-sm font-extrabold leading-tight">
+                  {navBrandTitle}
                 </div>
-              )}
-            </div>
-          </a>
+                {navbarCfg.showHours && card.showHours && isOpenNow !== null && (
+                  <div className="flex items-center gap-1 text-[10px] font-bold">
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        isOpenNow ? "bg-emerald-500" : "bg-rose-500"
+                      }`}
+                    />
+                    <span className={isOpenNow ? "text-emerald-600" : "text-rose-500"}>
+                      {isOpenNow ? "Buka" : "Tutup"} • {card.openTime}–{card.closeTime}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </a>
 
-          <nav className="hidden items-center gap-5 text-xs font-semibold @md:flex">
-            {navLinks.map((n) => (
-              <a
-                key={n.href}
-                href={n.href}
-                className={`${textMuted} transition hover:opacity-100`}
-              >
-                {n.label}
-              </a>
-            ))}
-          </nav>
-
-          <div className="flex shrink-0 items-center gap-2">
-            {config.navCtaText && (
-              <a
-                href={config.navCtaUrl || "#contact"}
-                style={{ backgroundColor: primary }}
-                className={`shrink-0 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:opacity-90 ${btnRadius}`}
-              >
-                {config.navCtaText}
-              </a>
-            )}
-            {navLinks.length > 0 && (
-              <button
-                type="button"
-                aria-label={mobileMenuOpen ? "Tutup menu navigasi" : "Buka menu navigasi"}
-                onClick={() => setMobileMenuOpen((v) => !v)}
-                className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border @md:hidden ${
-                  isDark
-                    ? "border-slate-700 text-slate-200 hover:bg-slate-800"
-                    : "border-slate-200 text-slate-700 hover:bg-slate-100"
-                }`}
-              >
-                {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-              </button>
-            )}
-          </div>
-        </div>
-        {mobileMenuOpen && navLinks.length > 0 && (
-          <nav
-            className={`border-t px-4 py-2.5 @md:hidden ${
-              isDark ? "border-slate-800 bg-slate-950" : "border-slate-200 bg-white"
-            }`}
-          >
-            <div className="flex flex-wrap gap-1.5">
-              {navLinks.map((n) => (
+            <nav className="hidden items-center gap-5 text-xs font-semibold @md:flex">
+              {navLinks.map((n, idx) => (
                 <a
-                  key={n.href}
+                  key={`${n.href}-${idx}`}
                   href={n.href}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                    isDark ? "text-slate-200 hover:bg-slate-800" : "text-slate-700 hover:bg-slate-100"
-                  }`}
+                  className={`${
+                    navIsDark ? "text-slate-300 hover:text-white" : "text-slate-600 hover:text-slate-900"
+                  } transition`}
                 >
                   {n.label}
                 </a>
               ))}
+            </nav>
+
+            <div className="flex shrink-0 items-center gap-2">
+              {config.navCtaText && (
+                <a
+                  href={config.navCtaUrl || "#contact"}
+                  style={{ backgroundColor: primary }}
+                  className={`shrink-0 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:opacity-90 ${btnRadius}`}
+                >
+                  {config.navCtaText}
+                </a>
+              )}
+              {navLinks.length > 0 && (
+                <button
+                  type="button"
+                  aria-label={mobileMenuOpen ? "Tutup menu navigasi" : "Buka menu navigasi"}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setMobileMenuOpen((v) => !v);
+                  }}
+                  className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border @md:hidden ${
+                    navIsDark
+                      ? "border-slate-700 text-slate-200 hover:bg-slate-800"
+                      : "border-slate-200 text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+                </button>
+              )}
             </div>
-          </nav>
-        )}
-      </header>
+          </div>
+          {mobileMenuOpen && navLinks.length > 0 && (
+            <nav
+              className={`border-t px-4 py-2.5 @md:hidden ${
+                navIsDark ? "border-slate-800 bg-slate-950" : "border-slate-200 bg-white"
+              }`}
+            >
+              <div className="flex flex-wrap gap-1.5">
+                {navLinks.map((n, idx) => (
+                  <a
+                    key={`${n.href}-${idx}`}
+                    href={n.href}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                      navIsDark
+                        ? "text-slate-200 hover:bg-slate-800"
+                        : "text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    {n.label}
+                  </a>
+                ))}
+              </div>
+            </nav>
+          )}
+        </header>
+      )}
 
       {!previewMode && (
         <div className="mx-auto max-w-5xl px-4 pt-3 sm:px-6">
@@ -507,7 +565,7 @@ export default function WebsiteRenderer({
       )}
 
       {/* Optional Promo Strip from Card */}
-      {card.showPromo && (card.promoTitle || card.promoText) && (
+      {config.showPromoStrip !== false && card.showPromo && (card.promoTitle || card.promoText) && (
         <div className="border-b border-amber-300 bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-2.5 text-center text-xs font-bold text-white">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-2">
             <Tag className="h-3.5 w-3.5" />
@@ -530,13 +588,22 @@ export default function WebsiteRenderer({
       <main className="pb-20">
         {visibleBlocks.map((block) => {
           const isSelected = previewMode && selectedBlockId === block.id;
-          const previewRing = previewMode
-            ? `cursor-pointer transition-shadow ${
-                isSelected
-                  ? "ring-2 ring-blue-500 ring-inset"
-                  : "hover:ring-1 hover:ring-blue-400/60 hover:ring-inset"
-              }`
-            : "";
+          const blockSurfaceClass = block.surface === "tinted" ? tintedSectionClass : "";
+          const blockPadClass =
+            block.padding === "compact"
+              ? "py-2"
+              : block.padding === "spacious"
+                ? "py-8"
+                : "";
+          const previewRing = `${blockSurfaceClass} ${blockPadClass} ${
+            previewMode
+              ? `cursor-pointer transition-shadow ${
+                  isSelected
+                    ? "ring-2 ring-blue-500 ring-inset"
+                    : "hover:ring-1 hover:ring-blue-400/60 hover:ring-inset"
+                }`
+              : ""
+          }`;
           const selectProps = previewMode && onSelectBlock
             ? {
                 "data-block-id": block.id,
@@ -1511,26 +1578,68 @@ export default function WebsiteRenderer({
       </main>
 
       {/* Footer */}
-      <footer
-        className={`border-t px-4 py-6 text-center text-xs ${
-          isDark ? "border-slate-800 text-slate-400" : "border-slate-200/80 text-slate-500"
-        }`}
-      >
-        <div>© {new Date().getFullYear()} {card.businessName || "Website Resmi"}. All rights reserved.</div>
-        {!card.hideBranding && (
-          <div className="mt-1 text-[11px]">
-            Built with{" "}
-            <a
-              href={getAppBaseUrl()}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-bold hover:underline"
-            >
-              TapTic
-            </a>
+      {footerCfg.visible && (
+        <footer
+          data-block-id="__footer__"
+          onClick={
+            previewMode && onSelectBlock
+              ? (e) => {
+                  e.preventDefault();
+                  onSelectBlock("__footer__");
+                }
+              : undefined
+          }
+          className={`border-t px-4 py-8 text-center text-xs transition-shadow ${
+            footerIsDark
+              ? "border-slate-800 bg-slate-950 text-slate-400"
+              : "border-slate-200/80 bg-white text-slate-500"
+          } ${
+            previewMode
+              ? selectedBlockId === "__footer__"
+                ? "cursor-pointer ring-2 ring-blue-500 ring-inset"
+                : "cursor-pointer hover:ring-1 hover:ring-blue-400/60 hover:ring-inset"
+              : ""
+          }`}
+        >
+          <div className="mx-auto max-w-5xl space-y-3">
+            {footerCfg.tagline.trim() && (
+              <p className="mx-auto max-w-lg text-xs opacity-90">{footerCfg.tagline}</p>
+            )}
+            {footerCfg.links.filter((l) => l.label.trim()).length > 0 && (
+              <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs font-semibold">
+                {footerCfg.links
+                  .filter((l) => l.label.trim())
+                  .map((l, idx) => (
+                    <a
+                      key={`${l.url}-${idx}`}
+                      href={l.url.trim() || "#"}
+                      className="transition hover:underline"
+                    >
+                      {l.label}
+                    </a>
+                  ))}
+              </div>
+            )}
+            <div>
+              {footerCfg.copyrightText.trim() ||
+                `© ${new Date().getFullYear()} ${card.businessName || "Website Resmi"}. All rights reserved.`}
+            </div>
+            {!card.hideBranding && (
+              <div className="text-[11px] opacity-80">
+                Built with{" "}
+                <a
+                  href={getAppBaseUrl()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-bold hover:underline"
+                >
+                  TapTic
+                </a>
+              </div>
+            )}
           </div>
-        )}
-      </footer>
+        </footer>
+      )}
 
       {/* Floating Cart Bar */}
       {card.enableOrdering && cartCount > 0 && !previewMode && (

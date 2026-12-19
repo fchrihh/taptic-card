@@ -34,15 +34,21 @@ import {
   Undo2,
   Redo2,
   GripVertical,
+  PanelTop,
+  PanelBottom,
 } from "lucide-react";
 import SiteIcon, { FEATURE_ICON_OPTIONS } from "./SiteIcon";
 import type { PublicCardData } from "@/components/PublicCardView";
 import {
   BLOCK_META,
+  DEFAULT_FOOTER,
+  DEFAULT_NAVBAR,
   THEME_PRESETS,
   WEBSITE_TEMPLATES,
   buildTemplateConfig,
   createNewBlock,
+  type FooterConfig,
+  type NavbarConfig,
   type WebsiteBlock,
   type WebsiteBlockType,
   type WebsiteButtonStyle,
@@ -188,6 +194,42 @@ export default function WebsiteBuilder({
       blocks.splice(toIndex, 0, moved);
       return { ...prev, blocks };
     });
+  }
+
+  const navbarCfg: NavbarConfig = {
+    ...DEFAULT_NAVBAR,
+    ...(config.navbar || {}),
+    customLinks: Array.isArray(config.navbar?.customLinks)
+      ? config.navbar.customLinks
+      : DEFAULT_NAVBAR.customLinks,
+  };
+
+  const footerCfg: FooterConfig = {
+    ...DEFAULT_FOOTER,
+    ...(config.footer || {}),
+    links: Array.isArray(config.footer?.links) ? config.footer.links : DEFAULT_FOOTER.links,
+  };
+
+  function updateNavbar(patch: Partial<NavbarConfig>) {
+    updateConfig((prev) => ({
+      ...prev,
+      navbar: {
+        ...DEFAULT_NAVBAR,
+        ...(prev.navbar || {}),
+        ...patch,
+      },
+    }));
+  }
+
+  function updateFooter(patch: Partial<FooterConfig>) {
+    updateConfig((prev) => ({
+      ...prev,
+      footer: {
+        ...DEFAULT_FOOTER,
+        ...(prev.footer || {}),
+        ...patch,
+      },
+    }));
   }
 
   // Warn before closing tab when there are unsaved changes
@@ -951,6 +993,227 @@ export default function WebsiteBuilder({
             {/* TAB: BLOCKS */}
             {leftTab === "blocks" && (
               <div className="space-y-3">
+                {/* NAVBAR / HEADER EDITOR CARD */}
+                <div
+                  className={`rounded-2xl border transition ${
+                    selectedBlockId === "__navbar__"
+                      ? "border-blue-500 bg-blue-50/30 shadow-2xs"
+                      : "border-slate-200 bg-white hover:bg-slate-50"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1 px-2.5 py-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        selectBlock(selectedBlockId === "__navbar__" ? null : "__navbar__", true)
+                      }
+                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                    >
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-slate-900 text-white">
+                        <PanelTop className="h-3.5 w-3.5" />
+                      </span>
+                      <span className="truncate text-xs font-extrabold text-slate-800">
+                        Navbar / Header
+                      </span>
+                      {!navbarCfg.visible && (
+                        <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[9px] font-bold text-slate-500">
+                          Sembunyi
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateNavbar({ visible: !navbarCfg.visible })}
+                      title={navbarCfg.visible ? "Sembunyikan Navbar" : "Tampilkan Navbar"}
+                      className="rounded p-1 text-slate-400 hover:bg-slate-200/60"
+                    >
+                      {navbarCfg.visible ? (
+                        <Eye className="h-3.5 w-3.5 text-emerald-600" />
+                      ) : (
+                        <EyeOff className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
+
+                  {selectedBlockId === "__navbar__" && (
+                    <div className="space-y-3 rounded-b-2xl border-t border-blue-200/70 bg-white p-3 text-xs">
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                            Latar Navbar
+                          </label>
+                          <select
+                            value={navbarCfg.style}
+                            onChange={(e) =>
+                              updateNavbar({
+                                style: e.target.value as "auto" | "light" | "dark",
+                              })
+                            }
+                            className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-[11px] font-semibold"
+                          >
+                            <option value="auto">Ikuti Tema</option>
+                            <option value="light">Putih (Terang)</option>
+                            <option value="dark">Gelap</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                            Mode Menu Link
+                          </label>
+                          <select
+                            value={navbarCfg.linksMode}
+                            onChange={(e) =>
+                              updateNavbar({
+                                linksMode: e.target.value as "auto" | "custom",
+                              })
+                            }
+                            className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-[11px] font-semibold"
+                          >
+                            <option value="auto">Otomatis dari Blok</option>
+                            <option value="custom">Menu Kustom</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                          Nama Brand Kustom (opsional)
+                        </label>
+                        <input
+                          type="text"
+                          value={navbarCfg.brandText}
+                          onChange={(e) => updateNavbar({ brandText: e.target.value })}
+                          placeholder={card.businessName || "Pakai nama usaha"}
+                          className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-semibold"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-1.5 text-[11px] font-semibold text-slate-700">
+                        <label className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-slate-50 px-2 py-1.5">
+                          <input
+                            type="checkbox"
+                            checked={navbarCfg.sticky}
+                            onChange={(e) => updateNavbar({ sticky: e.target.checked })}
+                          />
+                          Sticky (Menempel)
+                        </label>
+                        <label className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-slate-50 px-2 py-1.5">
+                          <input
+                            type="checkbox"
+                            checked={navbarCfg.showLogo}
+                            onChange={(e) => updateNavbar({ showLogo: e.target.checked })}
+                          />
+                          Tampilkan Logo
+                        </label>
+                        <label className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-slate-50 px-2 py-1.5">
+                          <input
+                            type="checkbox"
+                            checked={navbarCfg.showHours}
+                            onChange={(e) => updateNavbar({ showHours: e.target.checked })}
+                          />
+                          Status Jam Buka
+                        </label>
+                        <label className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-slate-50 px-2 py-1.5">
+                          <input
+                            type="checkbox"
+                            checked={config.showPromoStrip !== false}
+                            onChange={(e) =>
+                              updateConfig((p) => ({ ...p, showPromoStrip: e.target.checked }))
+                            }
+                          />
+                          Strip Promo Atas
+                        </label>
+                      </div>
+
+                      {navbarCfg.linksMode === "custom" && (
+                        <div className="space-y-1.5 border-t border-slate-100 pt-2">
+                          <label className="block text-[11px] font-bold text-slate-600">
+                            Daftar Menu Navigasi Kustom
+                          </label>
+                          {navbarCfg.customLinks.map((lnk, i) => (
+                            <div key={i} className="flex gap-1.5">
+                              <input
+                                type="text"
+                                value={lnk.label}
+                                onChange={(e) => {
+                                  const next = [...navbarCfg.customLinks];
+                                  next[i] = { ...next[i], label: e.target.value };
+                                  updateNavbar({ customLinks: next });
+                                }}
+                                placeholder="Label menu"
+                                className="w-24 rounded-lg border border-slate-300 px-2 py-1 text-[11px] font-semibold"
+                              />
+                              <input
+                                type="text"
+                                value={lnk.url}
+                                onChange={(e) => {
+                                  const next = [...navbarCfg.customLinks];
+                                  next[i] = { ...next[i], url: e.target.value };
+                                  updateNavbar({ customLinks: next });
+                                }}
+                                placeholder="#catalog atau https://..."
+                                className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1 font-mono text-[11px]"
+                              />
+                              <button
+                                type="button"
+                                aria-label="Hapus link menu"
+                                onClick={() =>
+                                  updateNavbar({
+                                    customLinks: navbarCfg.customLinks.filter((_, k) => k !== i),
+                                  })
+                                }
+                                className="rounded p-1 text-red-500 hover:bg-red-50"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ))}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateNavbar({
+                                customLinks: [
+                                  ...navbarCfg.customLinks,
+                                  { label: "Menu Baru", url: "#contact" },
+                                ],
+                              })
+                            }
+                            className="inline-flex items-center gap-1 font-bold text-blue-600 hover:underline"
+                          >
+                            <Plus className="h-3.5 w-3.5" /> Tambah Link Menu
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="space-y-1.5 border-t border-slate-100 pt-2">
+                        <label className="block text-[11px] font-bold text-slate-600">
+                          Tombol CTA Kanan (kosongkan untuk sembunyi)
+                        </label>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <input
+                            type="text"
+                            value={config.navCtaText}
+                            onChange={(e) =>
+                              updateConfig((p) => ({ ...p, navCtaText: e.target.value }))
+                            }
+                            placeholder="Konsultasi WA"
+                            className="rounded-lg border border-slate-300 px-2 py-1 text-[11px] font-semibold"
+                          />
+                          <input
+                            type="text"
+                            value={config.navCtaUrl}
+                            onChange={(e) =>
+                              updateConfig((p) => ({ ...p, navCtaUrl: e.target.value }))
+                            }
+                            placeholder="#contact"
+                            className="rounded-lg border border-slate-300 px-2 py-1 font-mono text-[11px]"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 <div className="space-y-1.5">
                   {config.blocks.map((block, idx) => {
                     const meta = BLOCK_META[block.type];
@@ -1066,6 +1329,47 @@ export default function WebsiteBuilder({
                         {/* Inline Block Editor */}
                         {selected && selectedBlock && (
                           <div className="space-y-3 rounded-b-2xl border-t border-blue-200/70 bg-white p-3 text-xs">
+                            {/* Universal Per-Block Style Bar */}
+                            <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-50 p-2">
+                              <div>
+                                <label className="mb-0.5 block text-[10px] font-bold text-slate-500">
+                                  Latar Bagian
+                                </label>
+                                <select
+                                  value={selectedBlock.surface || "default"}
+                                  onChange={(e) =>
+                                    updateBlock(selectedBlock.id, (b) => ({
+                                      ...b,
+                                      surface: e.target.value as "default" | "tinted",
+                                    }))
+                                  }
+                                  className="w-full rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700"
+                                >
+                                  <option value="default">Polos</option>
+                                  <option value="tinted">Kontras Lembut</option>
+                                </select>
+                              </div>
+                              <div>
+                                <label className="mb-0.5 block text-[10px] font-bold text-slate-500">
+                                  Jarak Ruang
+                                </label>
+                                <select
+                                  value={selectedBlock.padding || "normal"}
+                                  onChange={(e) =>
+                                    updateBlock(selectedBlock.id, (b) => ({
+                                      ...b,
+                                      padding: e.target.value as "compact" | "normal" | "spacious",
+                                    }))
+                                  }
+                                  className="w-full rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700"
+                                >
+                                  <option value="compact">Rapat</option>
+                                  <option value="normal">Normal</option>
+                                  <option value="spacious">Lega</option>
+                                </select>
+                              </div>
+                            </div>
+
                             {/* HERO EDITOR */}
                             {selectedBlock.type === "hero" && (
                               <>
@@ -2461,6 +2765,150 @@ export default function WebsiteBuilder({
                 >
                   <Plus className="h-4 w-4" /> Tambah Blok Baru
                 </button>
+
+                {/* FOOTER EDITOR CARD */}
+                <div
+                  className={`rounded-2xl border transition ${
+                    selectedBlockId === "__footer__"
+                      ? "border-blue-500 bg-blue-50/30 shadow-2xs"
+                      : "border-slate-200 bg-white hover:bg-slate-50"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1 px-2.5 py-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        selectBlock(selectedBlockId === "__footer__" ? null : "__footer__", true)
+                      }
+                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                    >
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-slate-900 text-white">
+                        <PanelBottom className="h-3.5 w-3.5" />
+                      </span>
+                      <span className="truncate text-xs font-extrabold text-slate-800">
+                        Footer (Bagian Bawah)
+                      </span>
+                      {!footerCfg.visible && (
+                        <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[9px] font-bold text-slate-500">
+                          Sembunyi
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateFooter({ visible: !footerCfg.visible })}
+                      title={footerCfg.visible ? "Sembunyikan Footer" : "Tampilkan Footer"}
+                      className="rounded p-1 text-slate-400 hover:bg-slate-200/60"
+                    >
+                      {footerCfg.visible ? (
+                        <Eye className="h-3.5 w-3.5 text-emerald-600" />
+                      ) : (
+                        <EyeOff className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
+
+                  {selectedBlockId === "__footer__" && (
+                    <div className="space-y-3 rounded-b-2xl border-t border-blue-200/70 bg-white p-3 text-xs">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                          Latar Footer
+                        </label>
+                        <select
+                          value={footerCfg.style}
+                          onChange={(e) =>
+                            updateFooter({
+                              style: e.target.value as "auto" | "light" | "dark",
+                            })
+                          }
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold"
+                        >
+                          <option value="auto">Ikuti Tema</option>
+                          <option value="dark">Gelap (Elegan)</option>
+                          <option value="light">Terang (Putih)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                          Tagline / Deskripsi Footer
+                        </label>
+                        <input
+                          type="text"
+                          value={footerCfg.tagline}
+                          onChange={(e) => updateFooter({ tagline: e.target.value })}
+                          placeholder="Contoh: Melayani sejak 2019 • Buka setiap hari"
+                          className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                          Teks Copyright Kustom (opsional)
+                        </label>
+                        <input
+                          type="text"
+                          value={footerCfg.copyrightText}
+                          onChange={(e) => updateFooter({ copyrightText: e.target.value })}
+                          placeholder={`© ${new Date().getFullYear()} ${card.businessName || "Usaha Anda"}`}
+                          className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                        />
+                      </div>
+                      <div className="space-y-1.5 border-t border-slate-100 pt-2">
+                        <label className="block text-[11px] font-bold text-slate-600">
+                          Link Navigasi Footer
+                        </label>
+                        {footerCfg.links.map((lnk, i) => (
+                          <div key={i} className="flex gap-1.5">
+                            <input
+                              type="text"
+                              value={lnk.label}
+                              onChange={(e) => {
+                                const next = [...footerCfg.links];
+                                next[i] = { ...next[i], label: e.target.value };
+                                updateFooter({ links: next });
+                              }}
+                              placeholder="Label"
+                              className="w-24 rounded-lg border border-slate-300 px-2 py-1 text-[11px] font-semibold"
+                            />
+                            <input
+                              type="text"
+                              value={lnk.url}
+                              onChange={(e) => {
+                                const next = [...footerCfg.links];
+                                next[i] = { ...next[i], url: e.target.value };
+                                updateFooter({ links: next });
+                              }}
+                              placeholder="#catalog / https://..."
+                              className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1 font-mono text-[11px]"
+                            />
+                            <button
+                              type="button"
+                              aria-label="Hapus link footer"
+                              onClick={() =>
+                                updateFooter({
+                                  links: footerCfg.links.filter((_, k) => k !== i),
+                                })
+                              }
+                              className="rounded p-1 text-red-500 hover:bg-red-50"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateFooter({
+                              links: [...footerCfg.links, { label: "Link Baru", url: "#contact" }],
+                            })
+                          }
+                          className="inline-flex items-center gap-1 font-bold text-blue-600 hover:underline"
+                        >
+                          <Plus className="h-3.5 w-3.5" /> Tambah Link Footer
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>

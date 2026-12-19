@@ -33,6 +33,52 @@ const saveWebsiteSchema = z.object({
       .default("")
       .transform((v) => sanitizeHttpUrl(v, { allowHash: true, allowRelative: true })),
     showFloatingWa: z.boolean().optional().default(true),
+    showPromoStrip: z.boolean().optional().default(true),
+    navbar: z
+      .object({
+        visible: z.boolean().default(true),
+        sticky: z.boolean().default(true),
+        style: z.enum(["auto", "light", "dark"]).default("auto"),
+        brandText: z.string().max(80).default(""),
+        showLogo: z.boolean().default(true),
+        showHours: z.boolean().default(true),
+        linksMode: z.enum(["auto", "custom"]).default("auto"),
+        customLinks: z
+          .array(
+            z.object({
+              label: z.string().max(40).default(""),
+              url: z
+                .string()
+                .max(300)
+                .default("")
+                .transform((v) => sanitizeHttpUrl(v, { allowHash: true, allowRelative: true })),
+            })
+          )
+          .max(10)
+          .default([]),
+      })
+      .optional(),
+    footer: z
+      .object({
+        visible: z.boolean().default(true),
+        style: z.enum(["auto", "light", "dark"]).default("auto"),
+        tagline: z.string().max(200).default(""),
+        copyrightText: z.string().max(150).default(""),
+        links: z
+          .array(
+            z.object({
+              label: z.string().max(40).default(""),
+              url: z
+                .string()
+                .max(300)
+                .default("")
+                .transform((v) => sanitizeHttpUrl(v, { allowHash: true, allowRelative: true })),
+            })
+          )
+          .max(10)
+          .default([]),
+      })
+      .optional(),
     blocks: z.array(z.record(z.any())).max(30),
   }),
 });
