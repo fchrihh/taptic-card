@@ -2,6 +2,7 @@
 
 import {
   Award,
+  BarChart3,
   BedDouble,
   Briefcase,
   Building2,
@@ -47,6 +48,7 @@ import {
 const ICON_MAP: Record<string, React.ComponentType<LucideProps>> = {
   // Semantic keys
   home: Home,
+  "bar-chart": BarChart3,
   store: Store,
   "shopping-bag": ShoppingBag,
   image: ImageIcon,

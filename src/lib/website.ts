@@ -26,8 +26,10 @@ export type WebsiteTemplateId =
 
 export type WebsiteBlockType =
   | "hero"
+  | "stats"
   | "about"
   | "features"
+  | "pricing"
   | "catalog"
   | "gallery"
   | "testimonials"
@@ -40,6 +42,37 @@ export interface WebsiteBlockBase {
   id: string;
   type: WebsiteBlockType;
   visible: boolean;
+  surface?: "default" | "tinted";
+}
+
+export interface StatItem {
+  value: string;
+  label: string;
+  note?: string;
+}
+
+export interface StatsBlock extends WebsiteBlockBase {
+  type: "stats";
+  title: string;
+  items: StatItem[];
+}
+
+export interface PricingTier {
+  name: string;
+  price: string;
+  period: string;
+  description: string;
+  features: string[];
+  highlight?: boolean;
+  ctaText: string;
+  ctaUrl: string;
+}
+
+export interface PricingBlock extends WebsiteBlockBase {
+  type: "pricing";
+  title: string;
+  subtitle: string;
+  tiers: PricingTier[];
 }
 
 export interface HeroBlock extends WebsiteBlockBase {
@@ -155,8 +188,10 @@ export interface ContactBlock extends WebsiteBlockBase {
 
 export type WebsiteBlock =
   | HeroBlock
+  | StatsBlock
   | AboutBlock
   | FeaturesBlock
+  | PricingBlock
   | CatalogBlock
   | GalleryBlock
   | TestimonialsBlock
@@ -173,6 +208,7 @@ export interface WebsiteConfig {
   buttonStyle: WebsiteButtonStyle;
   navCtaText: string;
   navCtaUrl: string;
+  showFloatingWa?: boolean;
   blocks: WebsiteBlock[];
 }
 
@@ -181,8 +217,10 @@ export const BLOCK_META: Record<
   { label: string; desc: string; emoji: string }
 > = {
   hero: { label: "Hero Banner", desc: "Header utama dengan judul, gambar & 2 tombol aksi", emoji: "home" },
+  stats: { label: "Statistik Kepercayaan", desc: "Angka pencapaian usaha (rating, pelanggan, pengalaman)", emoji: "bar-chart" },
   about: { label: "Tentang Kami", desc: "Cerita, visi & profil usaha dengan foto samping", emoji: "store" },
   features: { label: "Keunggulan / Layanan", desc: "Grid poin keunggulan, fasilitas, atau paket jasa", emoji: "star" },
+  pricing: { label: "Daftar Harga / Paket", desc: "Tabel paket tarif lengkap dengan fitur & tombol booking", emoji: "credit-card" },
   catalog: { label: "Katalog & Pesan", desc: "Daftar menu/produk/tarif + keranjang QRIS / WA", emoji: "shopping-bag" },
   gallery: { label: "Galeri & Portofolio", desc: "Koleksi foto suasana, hasil karya, atau armada", emoji: "image" },
   testimonials: { label: "Testimoni & Review", desc: "Ulasan bintang 5 pelanggan + tombol Google Review", emoji: "message" },
@@ -530,6 +568,69 @@ export function createNewBlock(type: WebsiteBlockType): WebsiteBlock {
             excerpt: "Nikmati penawaran menarik khusus pelanggan yang memesan atau berkunjung minggu ini.",
             content:
               "Terima kasih atas kepercayaan Anda! Kunjungi lokasi kami atau hubungi WhatsApp resmi kami dan tunjukkan halaman website ini untuk mendapatkan penawaran spesial.",
+          },
+        ],
+      };
+    case "stats":
+      return {
+        id,
+        type: "stats",
+        visible: true,
+        surface: "tinted",
+        title: "",
+        items: [
+          { value: "4.9/5", label: "Rating Google Maps", note: "Berdasarkan ulasan asli" },
+          { value: "2.500+", label: "Pelanggan Puas", note: "Dilayani sepenuh hati" },
+          { value: "5+ Thn", label: "Pengalaman", note: "Konsisten menjaga kualitas" },
+          { value: "100%", label: "Garansi Layanan", note: "Respon cepat & transparan" },
+        ],
+      };
+    case "pricing":
+      return {
+        id,
+        type: "pricing",
+        visible: true,
+        surface: "tinted",
+        title: "Daftar Paket & Tarif",
+        subtitle: "Harga transparan tanpa biaya tersembunyi — pilih paket sesuai kebutuhan Anda.",
+        tiers: [
+          {
+            name: "Paket Reguler",
+            price: "Rp 45.000",
+            period: "/ layanan",
+            description: "Cocok untuk kebutuhan harian yang praktis dan cepat.",
+            features: ["Pengerjaan standar profesional", "Konsultasi gratis", "Pembayaran QRIS / Transfer"],
+            highlight: false,
+            ctaText: "Pilih Paket",
+            ctaUrl: "#contact",
+          },
+          {
+            name: "Paket Populer",
+            price: "Rp 85.000",
+            period: "/ layanan",
+            description: "Pilihan favorit pelanggan dengan hasil paling maksimal.",
+            features: [
+              "Semua fasilitas Paket Reguler",
+              "Prioritas antrean pengerjaan",
+              "Bonus perawatan / garansi penuh",
+            ],
+            highlight: true,
+            ctaText: "Booking Sekarang",
+            ctaUrl: "#contact",
+          },
+          {
+            name: "Paket Lengkap",
+            price: "Rp 150.000",
+            period: "/ layanan",
+            description: "Solusi menyeluruh untuk hasil terbaik tanpa kompromi.",
+            features: [
+              "Semua fasilitas Paket Populer",
+              "Treatment / add-on eksklusif",
+              "Free follow-up & support",
+            ],
+            highlight: false,
+            ctaText: "Hubungi Kami",
+            ctaUrl: "#contact",
           },
         ],
       };
@@ -1226,6 +1327,7 @@ export function parseWebsiteConfig(
       buttonStyle: parsed.buttonStyle || "rounded",
       navCtaText: parsed.navCtaText ?? "Hubungi Kami",
       navCtaUrl: parsed.navCtaUrl ?? "#contact",
+      showFloatingWa: parsed.showFloatingWa ?? true,
       blocks: parsed.blocks,
     };
   } catch {

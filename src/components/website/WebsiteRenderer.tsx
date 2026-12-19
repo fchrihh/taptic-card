@@ -25,6 +25,7 @@ import {
   ChevronDown,
   BookOpen,
   Info,
+  Menu,
 } from "lucide-react";
 import SiteIcon from "./SiteIcon";
 import type { PublicCardData } from "@/components/PublicCardView";
@@ -123,6 +124,7 @@ export default function WebsiteRenderer({
   );
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [orderError, setOrderError] = useState("");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     if (previewMode) return;
@@ -348,19 +350,21 @@ export default function WebsiteRenderer({
 
   const visibleBlocks = config.blocks.filter((b) => b.visible);
   const navLinks = visibleBlocks
-    .filter((b) => ["about", "catalog", "gallery", "blog", "contact"].includes(b.type))
+    .filter((b) => ["about", "pricing", "catalog", "gallery", "blog", "contact"].includes(b.type))
     .map((b) => ({
       href: `#${b.type}`,
       label:
         b.type === "about"
           ? "Tentang"
-          : b.type === "catalog"
-            ? "Katalog"
-            : b.type === "gallery"
-              ? "Galeri"
-              : b.type === "blog"
-                ? "Artikel"
-                : "Kontak",
+          : b.type === "pricing"
+            ? "Paket"
+            : b.type === "catalog"
+              ? "Katalog"
+              : b.type === "gallery"
+                ? "Galeri"
+                : b.type === "blog"
+                  ? "Artikel"
+                  : "Kontak",
     }));
 
   const textMain = isDark ? "text-slate-100" : "text-slate-900";
@@ -369,12 +373,30 @@ export default function WebsiteRenderer({
     ? "bg-slate-900/90 border-slate-800 text-slate-100"
     : "bg-white border-slate-200/80 text-slate-900";
   const subtleBg = isDark ? "bg-slate-800/80 border-slate-700" : "bg-slate-50 border-slate-200";
+  const tintedSectionClass = isDark
+    ? "border-y border-slate-800/80 bg-white/[0.025]"
+    : "border-y border-slate-200/70 bg-slate-900/[0.025]";
+
+  const googleFontHref =
+    config.font === "serif"
+      ? "https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      : config.font === "rounded"
+        ? "https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap"
+        : "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap";
+
+  const activeFontFamily =
+    config.font === "serif"
+      ? '"Playfair Display", Georgia, serif'
+      : config.font === "rounded"
+        ? '"Outfit", system-ui, sans-serif'
+        : '"Plus Jakarta Sans", system-ui, sans-serif';
 
   return (
     <div
       className={`@container min-h-screen ${fontClass} ${textMain}`}
-      style={{ backgroundColor: bgColor }}
+      style={{ backgroundColor: bgColor, fontFamily: activeFontFamily }}
     >
+      <link rel="stylesheet" href={googleFontHref} />
       {/* Top Navbar */}
       <header
         className={`sticky top-0 z-30 border-b backdrop-blur ${
@@ -428,16 +450,54 @@ export default function WebsiteRenderer({
             ))}
           </nav>
 
-          {config.navCtaText && (
-            <a
-              href={config.navCtaUrl || "#contact"}
-              style={{ backgroundColor: primary }}
-              className={`shrink-0 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:opacity-90 ${btnRadius}`}
-            >
-              {config.navCtaText}
-            </a>
-          )}
+          <div className="flex shrink-0 items-center gap-2">
+            {config.navCtaText && (
+              <a
+                href={config.navCtaUrl || "#contact"}
+                style={{ backgroundColor: primary }}
+                className={`shrink-0 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:opacity-90 ${btnRadius}`}
+              >
+                {config.navCtaText}
+              </a>
+            )}
+            {navLinks.length > 0 && (
+              <button
+                type="button"
+                aria-label={mobileMenuOpen ? "Tutup menu navigasi" : "Buka menu navigasi"}
+                onClick={() => setMobileMenuOpen((v) => !v)}
+                className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border @md:hidden ${
+                  isDark
+                    ? "border-slate-700 text-slate-200 hover:bg-slate-800"
+                    : "border-slate-200 text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+              </button>
+            )}
+          </div>
         </div>
+        {mobileMenuOpen && navLinks.length > 0 && (
+          <nav
+            className={`border-t px-4 py-2.5 @md:hidden ${
+              isDark ? "border-slate-800 bg-slate-950" : "border-slate-200 bg-white"
+            }`}
+          >
+            <div className="flex flex-wrap gap-1.5">
+              {navLinks.map((n) => (
+                <a
+                  key={n.href}
+                  href={n.href}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                    isDark ? "text-slate-200 hover:bg-slate-800" : "text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  {n.label}
+                </a>
+              ))}
+            </div>
+          </nav>
+        )}
       </header>
 
       {!previewMode && (
@@ -741,6 +801,140 @@ export default function WebsiteRenderer({
                       <p className={`mt-1.5 text-xs leading-relaxed ${textMuted}`}>{item.desc}</p>
                     </div>
                   ))}
+                </div>
+              </section>
+            );
+          }
+
+          /* 1B. STATS / TRUST NUMBERS */
+          if (block.type === "stats") {
+            const statItems = Array.isArray(block.items) ? block.items : [];
+            return (
+              <section
+                key={block.id}
+                {...selectProps}
+                className={`${block.surface === "tinted" ? tintedSectionClass : ""} ${previewRing}`}
+              >
+                <div className="mx-auto max-w-5xl px-4 py-8 @sm:px-6 @sm:py-10">
+                  {block.title && (
+                    <h2 className="mb-6 text-center text-lg font-extrabold tracking-tight @sm:text-xl">
+                      {block.title}
+                    </h2>
+                  )}
+                  <div className="grid grid-cols-2 gap-3 @md:grid-cols-4 @sm:gap-4">
+                    {statItems.map((st, idx) => (
+                      <div
+                        key={idx}
+                        className={`rounded-xl border px-4 py-4 text-center ${cardBg}`}
+                      >
+                        <div
+                          className="text-2xl font-black tracking-tight tabular-nums @sm:text-3xl"
+                          style={{ color: primary }}
+                        >
+                          {st.value}
+                        </div>
+                        <div className="mt-1 text-xs font-bold">{st.label}</div>
+                        {st.note && (
+                          <div className={`mt-0.5 text-[11px] ${textMuted}`}>{st.note}</div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </section>
+            );
+          }
+
+          /* 1C. PRICING / PRICELIST TABLE */
+          if (block.type === "pricing") {
+            const tiers = Array.isArray(block.tiers) ? block.tiers : [];
+            return (
+              <section
+                id="pricing"
+                key={block.id}
+                {...selectProps}
+                className={`${block.surface === "tinted" ? tintedSectionClass : ""} ${previewRing}`}
+              >
+                <div className="mx-auto max-w-5xl px-4 py-12 @sm:px-6 @sm:py-16">
+                  <div className="mb-8 text-center">
+                    <h2 className="text-2xl font-extrabold tracking-tight @sm:text-3xl">
+                      {block.title}
+                    </h2>
+                    {block.subtitle && (
+                      <p className={`mx-auto mt-2 max-w-xl text-sm ${textMuted}`}>
+                        {block.subtitle}
+                      </p>
+                    )}
+                  </div>
+                  <div className="grid gap-4 @md:grid-cols-3">
+                    {tiers.map((tier, idx) => (
+                      <div
+                        key={idx}
+                        className={`relative flex flex-col justify-between rounded-2xl border p-5 ${cardBg} ${
+                          tier.highlight ? "ring-2 shadow-md" : "shadow-xs"
+                        }`}
+                        style={tier.highlight ? { borderColor: primary } : undefined}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="text-base font-extrabold">{tier.name}</h3>
+                            {tier.highlight && (
+                              <span
+                                className="rounded-full px-2.5 py-0.5 text-[10px] font-extrabold text-white"
+                                style={{ backgroundColor: primary }}
+                              >
+                                Populer
+                              </span>
+                            )}
+                          </div>
+                          {tier.description && (
+                            <p className={`mt-1.5 text-xs leading-relaxed ${textMuted}`}>
+                              {tier.description}
+                            </p>
+                          )}
+                          <div className="mt-4 flex items-baseline gap-1">
+                            <span
+                              className="text-2xl font-black tracking-tight tabular-nums"
+                              style={{ color: tier.highlight ? primary : undefined }}
+                            >
+                              {tier.price}
+                            </span>
+                            {tier.period && (
+                              <span className={`text-xs ${textMuted}`}>{tier.period}</span>
+                            )}
+                          </div>
+                          {Array.isArray(tier.features) && tier.features.length > 0 && (
+                            <ul className="mt-4 space-y-2 border-t border-slate-200/30 pt-4 text-xs">
+                              {tier.features.map((feat, fi) => (
+                                <li key={fi} className="flex items-start gap-2">
+                                  <Check
+                                    className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                                    style={{ color: primary }}
+                                  />
+                                  <span>{feat}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                        {tier.ctaText && (
+                          <a
+                            href={tier.ctaUrl || "#contact"}
+                            style={tier.highlight ? { backgroundColor: primary } : undefined}
+                            className={`mt-6 block w-full py-2.5 text-center text-xs font-bold transition hover:opacity-90 ${btnRadius} ${
+                              tier.highlight
+                                ? "text-white shadow-xs"
+                                : isDark
+                                  ? "border border-slate-700 text-slate-100 hover:bg-slate-800"
+                                  : "border border-slate-300 text-slate-800 hover:bg-slate-50"
+                            }`}
+                          >
+                            {tier.ctaText}
+                          </a>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </section>
             );
@@ -1672,6 +1866,24 @@ export default function WebsiteRenderer({
             />
           </div>
         </div>
+      )}
+
+      {/* Floating WhatsApp Quick Chat Button */}
+      {!previewMode && config.showFloatingWa !== false && waUrl && (
+        <a
+          href={waUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => trackClick("whatsapp")}
+          aria-label="Chat via WhatsApp"
+          title="Chat WhatsApp"
+          className={`fixed right-4 z-30 inline-flex items-center gap-2 rounded-full bg-emerald-600 px-4 py-3 text-xs font-bold text-white shadow-lg transition hover:bg-emerald-700 ${
+            cartCount > 0 ? "bottom-20" : "bottom-5"
+          }`}
+        >
+          <MessageCircle className="h-4 w-4" />
+          <span className="hidden sm:inline">Chat WhatsApp</span>
+        </a>
       )}
 
       {variantTarget && (

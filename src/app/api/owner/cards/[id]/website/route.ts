@@ -32,6 +32,7 @@ const saveWebsiteSchema = z.object({
       .max(300)
       .default("")
       .transform((v) => sanitizeHttpUrl(v, { allowHash: true, allowRelative: true })),
+    showFloatingWa: z.boolean().optional().default(true),
     blocks: z.array(z.record(z.any())).max(30),
   }),
 });

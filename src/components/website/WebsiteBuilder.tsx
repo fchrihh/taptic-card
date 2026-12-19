@@ -31,6 +31,9 @@ import {
   Scissors,
   Car,
   ShoppingBag,
+  Undo2,
+  Redo2,
+  GripVertical,
 } from "lucide-react";
 import SiteIcon, { FEATURE_ICON_OPTIONS } from "./SiteIcon";
 import type { PublicCardData } from "@/components/PublicCardView";
@@ -84,6 +87,10 @@ export default function WebsiteBuilder({
   const [savedSubdomain, setSavedSubdomain] = useState(initialSubdomain);
   const [seo, setSeo] = useState<SeoSettings>(initialSeo);
   const [config, setConfig] = useState<WebsiteConfig>(initialConfig);
+  const [pastConfigs, setPastConfigs] = useState<WebsiteConfig[]>([]);
+  const [futureConfigs, setFutureConfigs] = useState<WebsiteConfig[]>([]);
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
   const [isDirty, setIsDirty] = useState(false);
 
   const [leftTab, setLeftTab] = useState<"blocks" | "theme" | "domain">("blocks");
@@ -119,8 +126,68 @@ export default function WebsiteBuilder({
   }
 
   function updateConfig(updater: (prev: WebsiteConfig) => WebsiteConfig) {
-    setConfig((prev) => updater(prev));
+    setConfig((prev) => {
+      const next = updater(prev);
+      setPastConfigs((h) => [...h.slice(-29), prev]);
+      setFutureConfigs([]);
+      return next;
+    });
     markDirty();
+  }
+
+  const handleUndo = useCallback(() => {
+    setPastConfigs((past) => {
+      if (past.length === 0) return past;
+      const previous = past[past.length - 1];
+      setConfig((curr) => {
+        setFutureConfigs((f) => [curr, ...f.slice(0, 29)]);
+        return previous;
+      });
+      setIsDirty(true);
+      return past.slice(0, -1);
+    });
+  }, []);
+
+  const handleRedo = useCallback(() => {
+    setFutureConfigs((future) => {
+      if (future.length === 0) return future;
+      const next = future[0];
+      setConfig((curr) => {
+        setPastConfigs((p) => [...p.slice(-29), curr]);
+        return next;
+      });
+      setIsDirty(true);
+      return future.slice(1);
+    });
+  }, []);
+
+  // Keyboard shortcuts: Ctrl+Z (Undo) and Ctrl+Y / Ctrl+Shift+Z (Redo)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        handleRedo();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleUndo, handleRedo]);
+
+  function reorderBlock(fromIndex: number, toIndex: number) {
+    if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0) return;
+    updateConfig((prev) => {
+      const blocks = [...prev.blocks];
+      const [moved] = blocks.splice(fromIndex, 1);
+      if (!moved) return prev;
+      blocks.splice(toIndex, 0, moved);
+      return { ...prev, blocks };
+    });
   }
 
   // Warn before closing tab when there are unsaved changes
@@ -361,6 +428,30 @@ export default function WebsiteBuilder({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {/* Undo / Redo */}
+          <div className="hidden items-center rounded-xl border border-slate-200 bg-white p-0.5 sm:inline-flex">
+            <button
+              type="button"
+              onClick={handleUndo}
+              disabled={pastConfigs.length === 0}
+              title="Undo (Ctrl+Z)"
+              aria-label="Undo perubahan"
+              className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleRedo}
+              disabled={futureConfigs.length === 0}
+              title="Redo (Ctrl+Y)"
+              aria-label="Redo perubahan"
+              className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+            >
+              <Redo2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
           {/* Open Visual Template Gallery */}
           <button
             type="button"
@@ -842,6 +933,18 @@ export default function WebsiteBuilder({
                     className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
                   />
                 </div>
+
+                <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-700">
+                  <span>Tombol WhatsApp Melayang (Pojok Kanan Bawah)</span>
+                  <input
+                    type="checkbox"
+                    checked={config.showFloatingWa !== false}
+                    onChange={(e) =>
+                      updateConfig((p) => ({ ...p, showFloatingWa: e.target.checked }))
+                    }
+                    className="h-4 w-4 rounded text-emerald-600"
+                  />
+                </label>
               </div>
             )}
 
@@ -855,13 +958,42 @@ export default function WebsiteBuilder({
                     return (
                       <div
                         key={block.id}
+                        draggable
+                        onDragStart={() => setDragIdx(idx)}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          if (dragOverIdx !== idx) setDragOverIdx(idx);
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverIdx === idx) setDragOverIdx(null);
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          if (dragIdx !== null && dragIdx !== idx) {
+                            reorderBlock(dragIdx, idx);
+                          }
+                          setDragIdx(null);
+                          setDragOverIdx(null);
+                        }}
+                        onDragEnd={() => {
+                          setDragIdx(null);
+                          setDragOverIdx(null);
+                        }}
                         className={`rounded-2xl border transition ${
-                          selected
-                            ? "border-blue-500 bg-blue-50/30 shadow-2xs"
-                            : "border-slate-200 bg-white hover:bg-slate-50"
-                        }`}
+                          dragOverIdx === idx && dragIdx !== idx
+                            ? "border-blue-500 ring-2 ring-blue-300"
+                            : selected
+                              ? "border-blue-500 bg-blue-50/30 shadow-2xs"
+                              : "border-slate-200 bg-white hover:bg-slate-50"
+                        } ${dragIdx === idx ? "opacity-50" : ""}`}
                       >
-                        <div className="flex items-center justify-between gap-1 px-2.5 py-2">
+                        <div className="flex items-center justify-between gap-1 px-2 py-2">
+                          <span
+                            title="Seret untuk ubah urutan"
+                            className="cursor-grab p-0.5 text-slate-300 hover:text-slate-500 active:cursor-grabbing"
+                          >
+                            <GripVertical className="h-3.5 w-3.5" />
+                          </span>
                           <button
                             type="button"
                             onClick={() => selectBlock(selected ? null : block.id, !selected)}
@@ -1306,6 +1438,323 @@ export default function WebsiteBuilder({
                                   className="inline-flex items-center gap-1 font-bold text-blue-600 hover:underline"
                                 >
                                   <Plus className="h-3.5 w-3.5" /> Tambah Poin Keunggulan
+                                </button>
+                              </>
+                            )}
+
+                            {/* STATS EDITOR */}
+                            {selectedBlock.type === "stats" && (
+                              <>
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11px] font-bold text-slate-600">Latar Bagian</span>
+                                  <select
+                                    value={selectedBlock.surface || "default"}
+                                    onChange={(e) =>
+                                      updateBlock(selectedBlock.id, (b) =>
+                                        b.type === "stats"
+                                          ? { ...b, surface: e.target.value as "default" | "tinted" }
+                                          : b
+                                      )
+                                    }
+                                    className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold"
+                                  >
+                                    <option value="default">Polos</option>
+                                    <option value="tinted">Kontras Lembut</option>
+                                  </select>
+                                </div>
+                                <input
+                                  type="text"
+                                  value={selectedBlock.title}
+                                  onChange={(e) =>
+                                    updateBlock(selectedBlock.id, (b) =>
+                                      b.type === "stats" ? { ...b, title: e.target.value } : b
+                                    )
+                                  }
+                                  placeholder="Judul opsional (kosongkan jika langsung angka)"
+                                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-semibold"
+                                />
+                                {selectedBlock.items.map((st, i) => (
+                                  <div key={i} className="space-y-1.5 rounded-xl bg-slate-50 p-2.5">
+                                    <div className="flex gap-1.5">
+                                      <input
+                                        type="text"
+                                        value={st.value}
+                                        onChange={(e) =>
+                                          updateBlock(selectedBlock.id, (b) => {
+                                            if (b.type !== "stats") return b;
+                                            const items = [...b.items];
+                                            items[i] = { ...items[i], value: e.target.value };
+                                            return { ...b, items };
+                                          })
+                                        }
+                                        placeholder="4.9/5"
+                                        className="w-24 rounded-lg border border-slate-300 bg-white px-2 py-1 font-extrabold"
+                                      />
+                                      <input
+                                        type="text"
+                                        value={st.label}
+                                        onChange={(e) =>
+                                          updateBlock(selectedBlock.id, (b) => {
+                                            if (b.type !== "stats") return b;
+                                            const items = [...b.items];
+                                            items[i] = { ...items[i], label: e.target.value };
+                                            return { ...b, items };
+                                          })
+                                        }
+                                        placeholder="Label angka"
+                                        className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1 font-semibold"
+                                      />
+                                      <button
+                                        type="button"
+                                        aria-label="Hapus statistik"
+                                        onClick={() =>
+                                          updateBlock(selectedBlock.id, (b) =>
+                                            b.type === "stats"
+                                              ? { ...b, items: b.items.filter((_, k) => k !== i) }
+                                              : b
+                                          )
+                                        }
+                                        className="rounded p-1 text-red-500 hover:bg-red-50"
+                                      >
+                                        <X className="h-4 w-4" />
+                                      </button>
+                                    </div>
+                                    <input
+                                      type="text"
+                                      value={st.note || ""}
+                                      onChange={(e) =>
+                                        updateBlock(selectedBlock.id, (b) => {
+                                          if (b.type !== "stats") return b;
+                                          const items = [...b.items];
+                                          items[i] = { ...items[i], note: e.target.value };
+                                          return { ...b, items };
+                                        })
+                                      }
+                                      placeholder="Keterangan singkat (opsional)"
+                                      className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px]"
+                                    />
+                                  </div>
+                                ))}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateBlock(selectedBlock.id, (b) =>
+                                      b.type === "stats"
+                                        ? {
+                                            ...b,
+                                            items: [
+                                              ...b.items,
+                                              { value: "100%", label: "Pelanggan Puas", note: "" },
+                                            ],
+                                          }
+                                        : b
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 font-bold text-blue-600 hover:underline"
+                                >
+                                  <Plus className="h-3.5 w-3.5" /> Tambah Angka Statistik
+                                </button>
+                              </>
+                            )}
+
+                            {/* PRICING / PRICELIST EDITOR */}
+                            {selectedBlock.type === "pricing" && (
+                              <>
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11px] font-bold text-slate-600">Latar Bagian</span>
+                                  <select
+                                    value={selectedBlock.surface || "default"}
+                                    onChange={(e) =>
+                                      updateBlock(selectedBlock.id, (b) =>
+                                        b.type === "pricing"
+                                          ? { ...b, surface: e.target.value as "default" | "tinted" }
+                                          : b
+                                      )
+                                    }
+                                    className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold"
+                                  >
+                                    <option value="default">Polos</option>
+                                    <option value="tinted">Kontras Lembut</option>
+                                  </select>
+                                </div>
+                                <input
+                                  type="text"
+                                  value={selectedBlock.title}
+                                  onChange={(e) =>
+                                    updateBlock(selectedBlock.id, (b) =>
+                                      b.type === "pricing" ? { ...b, title: e.target.value } : b
+                                    )
+                                  }
+                                  placeholder="Judul Daftar Harga"
+                                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-bold"
+                                />
+                                <input
+                                  type="text"
+                                  value={selectedBlock.subtitle}
+                                  onChange={(e) =>
+                                    updateBlock(selectedBlock.id, (b) =>
+                                      b.type === "pricing" ? { ...b, subtitle: e.target.value } : b
+                                    )
+                                  }
+                                  placeholder="Subjudul"
+                                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                                />
+                                {selectedBlock.tiers.map((tier, i) => (
+                                  <div key={i} className="space-y-1.5 rounded-xl bg-slate-50 p-2.5">
+                                    <div className="flex items-center gap-1.5">
+                                      <input
+                                        type="text"
+                                        value={tier.name}
+                                        onChange={(e) =>
+                                          updateBlock(selectedBlock.id, (b) => {
+                                            if (b.type !== "pricing") return b;
+                                            const tiers = [...b.tiers];
+                                            tiers[i] = { ...tiers[i], name: e.target.value };
+                                            return { ...b, tiers };
+                                          })
+                                        }
+                                        placeholder="Nama paket"
+                                        className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1 font-bold"
+                                      />
+                                      <label className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-600">
+                                        <input
+                                          type="checkbox"
+                                          checked={Boolean(tier.highlight)}
+                                          onChange={(e) =>
+                                            updateBlock(selectedBlock.id, (b) => {
+                                              if (b.type !== "pricing") return b;
+                                              const tiers = [...b.tiers];
+                                              tiers[i] = { ...tiers[i], highlight: e.target.checked };
+                                              return { ...b, tiers };
+                                            })
+                                          }
+                                        />
+                                        Populer
+                                      </label>
+                                      <button
+                                        type="button"
+                                        aria-label="Hapus paket"
+                                        onClick={() =>
+                                          updateBlock(selectedBlock.id, (b) =>
+                                            b.type === "pricing"
+                                              ? { ...b, tiers: b.tiers.filter((_, k) => k !== i) }
+                                              : b
+                                          )
+                                        }
+                                        className="rounded p-1 text-red-500 hover:bg-red-50"
+                                      >
+                                        <X className="h-4 w-4" />
+                                      </button>
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-1.5">
+                                      <input
+                                        type="text"
+                                        value={tier.price}
+                                        onChange={(e) =>
+                                          updateBlock(selectedBlock.id, (b) => {
+                                            if (b.type !== "pricing") return b;
+                                            const tiers = [...b.tiers];
+                                            tiers[i] = { ...tiers[i], price: e.target.value };
+                                            return { ...b, tiers };
+                                          })
+                                        }
+                                        placeholder="Rp 85.000"
+                                        className="rounded-lg border border-slate-300 bg-white px-2 py-1 font-semibold"
+                                      />
+                                      <input
+                                        type="text"
+                                        value={tier.period}
+                                        onChange={(e) =>
+                                          updateBlock(selectedBlock.id, (b) => {
+                                            if (b.type !== "pricing") return b;
+                                            const tiers = [...b.tiers];
+                                            tiers[i] = { ...tiers[i], period: e.target.value };
+                                            return { ...b, tiers };
+                                          })
+                                        }
+                                        placeholder="/ layanan"
+                                        className="rounded-lg border border-slate-300 bg-white px-2 py-1"
+                                      />
+                                    </div>
+                                    <textarea
+                                      rows={3}
+                                      value={tier.features.join("\n")}
+                                      onChange={(e) =>
+                                        updateBlock(selectedBlock.id, (b) => {
+                                          if (b.type !== "pricing") return b;
+                                          const tiers = [...b.tiers];
+                                          tiers[i] = {
+                                            ...tiers[i],
+                                            features: e.target.value
+                                              .split("\n")
+                                              .map((line) => line.trim())
+                                              .filter(Boolean),
+                                          };
+                                          return { ...b, tiers };
+                                        })
+                                      }
+                                      placeholder="1 baris = 1 fitur/fasilitas..."
+                                      className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px]"
+                                    />
+                                    <div className="grid grid-cols-2 gap-1.5">
+                                      <input
+                                        type="text"
+                                        value={tier.ctaText}
+                                        onChange={(e) =>
+                                          updateBlock(selectedBlock.id, (b) => {
+                                            if (b.type !== "pricing") return b;
+                                            const tiers = [...b.tiers];
+                                            tiers[i] = { ...tiers[i], ctaText: e.target.value };
+                                            return { ...b, tiers };
+                                          })
+                                        }
+                                        placeholder="Teks tombol"
+                                        className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px]"
+                                      />
+                                      <input
+                                        type="text"
+                                        value={tier.ctaUrl}
+                                        onChange={(e) =>
+                                          updateBlock(selectedBlock.id, (b) => {
+                                            if (b.type !== "pricing") return b;
+                                            const tiers = [...b.tiers];
+                                            tiers[i] = { ...tiers[i], ctaUrl: e.target.value };
+                                            return { ...b, tiers };
+                                          })
+                                        }
+                                        placeholder="#contact"
+                                        className="rounded-lg border border-slate-300 bg-white px-2 py-1 font-mono text-[11px]"
+                                      />
+                                    </div>
+                                  </div>
+                                ))}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateBlock(selectedBlock.id, (b) =>
+                                      b.type === "pricing"
+                                        ? {
+                                            ...b,
+                                            tiers: [
+                                              ...b.tiers,
+                                              {
+                                                name: "Paket Baru",
+                                                price: "Rp 100.000",
+                                                period: "/ layanan",
+                                                description: "",
+                                                features: ["Fasilitas utama"],
+                                                highlight: false,
+                                                ctaText: "Pilih Paket",
+                                                ctaUrl: "#contact",
+                                              },
+                                            ],
+                                          }
+                                        : b
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 font-bold text-blue-600 hover:underline"
+                                >
+                                  <Plus className="h-3.5 w-3.5" /> Tambah Paket Tarif
                                 </button>
                               </>
                             )}
@@ -2159,27 +2608,59 @@ export default function WebsiteBuilder({
                     key={tpl.id}
                     className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:-translate-y-0.5 hover:border-indigo-400 hover:shadow-lg"
                   >
-                    {/* Visual Mini Header Preview */}
+                    {/* Mini-Wireframe Visual Preview */}
                     <div>
                       <div
-                        className="flex items-center justify-between px-4 py-4"
+                        className="relative px-3.5 pt-3 pb-3.5"
                         style={{
                           backgroundColor: tpl.bgSwatch,
                           borderBottom: "1px solid rgba(148,163,184,0.22)",
                         }}
                       >
-                        <span
-                          className="flex h-10 w-10 items-center justify-center rounded-xl text-white shadow-xs"
-                          style={{ backgroundColor: tpl.accentSwatch }}
-                        >
-                          <SiteIcon name={tpl.emoji} className="h-5 w-5" />
-                        </span>
-                        <span
-                          className="rounded-full px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-2xs"
-                          style={{ backgroundColor: tpl.accentSwatch }}
-                        >
-                          {tpl.category}
-                        </span>
+                        {/* Mini Navbar */}
+                        <div className="mb-2.5 flex items-center justify-between">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className="flex h-6 w-6 items-center justify-center rounded-md text-white shadow-2xs"
+                              style={{ backgroundColor: tpl.accentSwatch }}
+                            >
+                              <SiteIcon name={tpl.emoji} className="h-3.5 w-3.5" />
+                            </span>
+                            <span className="h-1.5 w-12 rounded-full bg-slate-400/40" />
+                          </div>
+                          <span
+                            className="rounded-full px-2 py-0.5 text-[9px] font-extrabold text-white"
+                            style={{ backgroundColor: tpl.accentSwatch }}
+                          >
+                            {tpl.category}
+                          </span>
+                        </div>
+
+                        {/* Mini Hero Wireframe */}
+                        <div className="space-y-1.5 py-1.5">
+                          <div className="h-2 w-3/4 rounded-full bg-slate-400/50" />
+                          <div className="h-1.5 w-1/2 rounded-full bg-slate-400/30" />
+                          <div className="flex gap-1.5 pt-1">
+                            <span
+                              className="h-3.5 w-14 rounded-md"
+                              style={{ backgroundColor: tpl.accentSwatch }}
+                            />
+                            <span className="h-3.5 w-10 rounded-md border border-slate-400/40" />
+                          </div>
+                        </div>
+
+                        {/* Mini 3-Card Strip */}
+                        <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+                          {[0, 1, 2].map((k) => (
+                            <div
+                              key={k}
+                              className="h-7 rounded-md border border-slate-400/25 bg-slate-400/10 p-1"
+                            >
+                              <div className="h-1 w-2/3 rounded-full bg-slate-400/40" />
+                              <div className="mt-1 h-1 w-1/2 rounded-full bg-slate-400/25" />
+                            </div>
+                          ))}
+                        </div>
                       </div>
 
                       <div className="p-4">
