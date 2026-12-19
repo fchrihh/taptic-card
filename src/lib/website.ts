@@ -202,6 +202,7 @@ export interface FormBlock extends WebsiteBlockBase {
   title: string;
   subtitle: string;
   submitText: string;
+  submitMode?: "inbox_email" | "inbox_wa" | "whatsapp";
   fields: FormFieldItem[];
 }
 
@@ -742,8 +743,9 @@ export function createNewBlock(type: WebsiteBlockType): WebsiteBlock {
         visible: true,
         surface: "tinted",
         title: "Formulir Reservasi & Permintaan Penawaran",
-        subtitle: "Isi data singkat di bawah ini, tim kami akan segera menghubungi Anda via WhatsApp.",
-        submitText: "Kirim ke WhatsApp",
+        subtitle: "Isi data singkat di bawah ini, tim kami akan segera menghubungi Anda.",
+        submitText: "Kirim Pesan",
+        submitMode: "inbox_email",
         fields: [
           { id: makeId("fld"), label: "Nama Lengkap", type: "text", placeholder: "Masukkan nama Anda", required: true },
           { id: makeId("fld"), label: "Nomor WhatsApp", type: "tel", placeholder: "0812xxxxxxxx", required: true },

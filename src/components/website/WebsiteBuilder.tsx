@@ -2861,6 +2861,36 @@ export default function WebsiteBuilder({
                             {/* FORM BOOKING / KONTAK EDITOR */}
                             {selectedBlock.type === "form" && (
                               <>
+                                <div>
+                                  <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                                    Tujuan Kirim Formulir
+                                  </label>
+                                  <select
+                                    value={selectedBlock.submitMode || "inbox_email"}
+                                    onChange={(e) =>
+                                      updateBlock(selectedBlock.id, (b) =>
+                                        b.type === "form"
+                                          ? {
+                                              ...b,
+                                              submitMode: e.target.value as
+                                                | "inbox_email"
+                                                | "inbox_wa"
+                                                | "whatsapp",
+                                            }
+                                          : b
+                                      )
+                                    }
+                                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold"
+                                  >
+                                    <option value="inbox_email">
+                                      Simpan ke Dashboard &amp; Email Owner
+                                    </option>
+                                    <option value="inbox_wa">
+                                      Simpan ke Dashboard + Email + Buka WhatsApp
+                                    </option>
+                                    <option value="whatsapp">Langsung ke WhatsApp Saja</option>
+                                  </select>
+                                </div>
                                 <input
                                   type="text"
                                   value={selectedBlock.title}

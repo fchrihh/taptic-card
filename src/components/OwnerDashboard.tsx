@@ -35,12 +35,14 @@ import {
   Search,
   MapPin,
   Award,
+  Mail,
 } from "lucide-react";
 import jsQR from "jsqr";
 import QrModal from "./QrModal";
 import { useConfirmDialog } from "./ConfirmModal";
 import SocialIcon from "./SocialIcon";
 import OwnerOrdersTab from "./OwnerOrdersTab";
+import OwnerInboxTab from "./OwnerInboxTab";
 import PosLoyaltyTab from "./pos/PosLoyaltyTab";
 import UpgradePlanModal from "./UpgradePlanModal";
 import { isValidQrisPayload } from "@/lib/qris";
@@ -171,7 +173,7 @@ const DAY_OPTIONS = [
   { key: "0", label: "Min" },
 ];
 
-type TabKey = "profile" | "review" | "promo" | "wifi" | "socials" | "catalog" | "member" | "orders";
+type TabKey = "profile" | "review" | "promo" | "wifi" | "socials" | "catalog" | "member" | "inbox" | "orders";
 
 export default function OwnerDashboard({
   initialCards,
@@ -206,6 +208,25 @@ export default function OwnerDashboard({
   const [wifiQrItem, setWifiQrItem] = useState<WifiNetworkItem | null>(null);
   const [upgradeModalTarget, setUpgradeModalTarget] = useState<"PRO" | "BUSINESS" | null>(null);
   const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
+  const [unreadInboxCount, setUnreadInboxCount] = useState(0);
+
+  // Load unread form submissions count for active card
+  useEffect(() => {
+    const activeCardId = cards[selectedIdx]?.id;
+    if (!activeCardId) return;
+    let alive = true;
+    fetch(`/api/owner/cards/${activeCardId}/forms`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (alive && d && typeof d.unreadCount === "number") {
+          setUnreadInboxCount(d.unreadCount);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [cards, selectedIdx]);
 
   // Auto-sync Midtrans payment if redirected back with ?sub_order=...
   useEffect(() => {
@@ -584,6 +605,14 @@ export default function OwnerDashboard({
       shortLabel: "Member",
       icon: <Award className="h-4 w-4" />,
       proOnly: true,
+    },
+    {
+      key: "inbox",
+      label: "Pesan",
+      shortLabel: "Pesan",
+      icon: <Mail className="h-4 w-4" />,
+      proOnly: true,
+      badge: unreadInboxCount,
     },
     {
       key: "orders",
@@ -3205,6 +3234,38 @@ export default function OwnerDashboard({
             </div>
           )}
 
+          {/* TAB 6C: KOTAK MASUK FORMULIR WEBSITE (PRO & BUSINESS) */}
+          {activeTab === "inbox" && (
+            <div>
+              {!isPro ? (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-6 text-center">
+                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-600 text-white">
+                    <Lock className="h-6 w-6" />
+                  </div>
+                  <h3 className="text-base font-extrabold text-amber-950">
+                    Kotak Masuk Formulir Website Khusus Paket PRO ke Atas
+                  </h3>
+                  <p className="mx-auto mt-1.5 max-w-md text-xs text-amber-800">
+                    Terima pesan reservasi, konsultasi, dan permintaan penawaran dari formulir
+                    website Anda langsung di Dashboard Owner &amp; Email.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setUpgradeModalTarget("PRO")}
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-amber-700"
+                  >
+                    <Crown className="h-4 w-4" /> Upgrade ke TapTic PRO Sekarang
+                  </button>
+                </div>
+              ) : (
+                <OwnerInboxTab
+                  cardId={current.id}
+                  onUnreadCountChange={(cnt) => setUnreadInboxCount(cnt)}
+                />
+              )}
+            </div>
+          )}
+
           {/* TAB 7: PESANAN MASUK (BUSINESS) */}
           {activeTab === "orders" && (
             <div>
@@ -3281,8 +3342,8 @@ export default function OwnerDashboard({
         </div>
       )}
 
-      {/* Sticky Save Footer (hidden on Orders & Member tabs which auto-save) */}
-      {activeTab !== "orders" && activeTab !== "member" && (
+      {/* Sticky Save Footer (hidden on Orders, Inbox & Member tabs which auto-save) */}
+      {activeTab !== "orders" && activeTab !== "member" && activeTab !== "inbox" && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200/90 bg-white/95 px-3 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-4px_20px_-6px_rgba(15,23,42,0.08)] backdrop-blur-md">
           <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 sm:px-3">
             <p className="hidden text-xs text-slate-500 sm:block">

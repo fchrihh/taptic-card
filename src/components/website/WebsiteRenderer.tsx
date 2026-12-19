@@ -143,6 +143,8 @@ export default function WebsiteRenderer({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [formValues, setFormValues] = useState<Record<string, Record<string, string>>>({});
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+  const [formSubmitting, setFormSubmitting] = useState<Record<string, boolean>>({});
+  const [formSuccess, setFormSuccess] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (previewMode) return;
@@ -1433,6 +1435,9 @@ export default function WebsiteRenderer({
             const fields = Array.isArray(block.fields) ? block.fields : [];
             const vals = formValues[block.id] || {};
             const errMsg = formErrors[block.id] || "";
+            const okMsg = formSuccess[block.id] || "";
+            const isSending = Boolean(formSubmitting[block.id]);
+            const mode = block.submitMode || "inbox_email";
             return (
               <section
                 id="form"
@@ -1457,10 +1462,16 @@ export default function WebsiteRenderer({
                         {errMsg}
                       </div>
                     )}
+                    {okMsg && (
+                      <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-xs font-semibold text-emerald-800">
+                        <Check className="h-4 w-4 shrink-0 text-emerald-600" />
+                        <span>{okMsg}</span>
+                      </div>
+                    )}
                     <form
-                      onSubmit={(e) => {
+                      onSubmit={async (e) => {
                         e.preventDefault();
-                        if (previewMode) return;
+                        if (previewMode || isSending) return;
                         for (const f of fields) {
                           if (f.required && !(vals[f.id] || "").trim()) {
                             setFormErrors((prev) => ({
@@ -1470,30 +1481,84 @@ export default function WebsiteRenderer({
                             return;
                           }
                         }
-                        if (!normalizedWa) {
+                        const entries = fields
+                          .map((f) => ({ label: f.label, value: (vals[f.id] || "").trim() }))
+                          .filter((x) => x.value.length > 0);
+                        if (entries.length === 0) {
                           setFormErrors((prev) => ({
                             ...prev,
-                            [block.id]: "Nomor WhatsApp usaha belum diatur oleh pemilik.",
+                            [block.id]: "Mohon isi minimal satu kolom terlebih dahulu.",
                           }));
                           return;
                         }
+
                         setFormErrors((prev) => ({ ...prev, [block.id]: "" }));
-                        const lines = [
-                          `Halo *${card.businessName || "Admin"}*, saya mengisi formulir *${block.title}*:`,
-                          "",
-                          ...fields
-                            .map((f) => {
-                              const v = (vals[f.id] || "").trim();
-                              return v ? `• *${f.label}:* ${v}` : "";
-                            })
-                            .filter(Boolean),
-                        ];
-                        trackClick("whatsapp");
-                        window.open(
-                          `https://wa.me/${normalizedWa}?text=${encodeURIComponent(lines.join("\n"))}`,
-                          "_blank",
-                          "noopener,noreferrer"
-                        );
+                        setFormSuccess((prev) => ({ ...prev, [block.id]: "" }));
+
+                        // 1. Save to Dashboard Inbox + Email Owner (unless whatsapp-only mode)
+                        if (mode === "inbox_email" || mode === "inbox_wa") {
+                          setFormSubmitting((prev) => ({ ...prev, [block.id]: true }));
+                          try {
+                            const res = await fetch(
+                              `/api/cards/${encodeURIComponent(card.slug)}/forms`,
+                              {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  formTitle: block.title || "Formulir Website",
+                                  entries,
+                                }),
+                              }
+                            );
+                            const data = await res.json().catch(() => ({}));
+                            if (!res.ok) {
+                              setFormErrors((prev) => ({
+                                ...prev,
+                                [block.id]: data.error || "Gagal mengirim formulir.",
+                              }));
+                              return;
+                            }
+                            setFormValues((prev) => ({ ...prev, [block.id]: {} }));
+                            setFormSuccess((prev) => ({
+                              ...prev,
+                              [block.id]:
+                                data.message ||
+                                "Pesan Anda berhasil dikirim! Tim kami akan segera menghubungi Anda.",
+                            }));
+                          } catch {
+                            setFormErrors((prev) => ({
+                              ...prev,
+                              [block.id]: "Gagal terhubung ke server. Coba lagi.",
+                            }));
+                            return;
+                          } finally {
+                            setFormSubmitting((prev) => ({ ...prev, [block.id]: false }));
+                          }
+                        }
+
+                        // 2. Open WhatsApp when mode is whatsapp or inbox_wa
+                        if (mode === "whatsapp" || mode === "inbox_wa") {
+                          if (!normalizedWa) {
+                            if (mode === "whatsapp") {
+                              setFormErrors((prev) => ({
+                                ...prev,
+                                [block.id]: "Nomor WhatsApp usaha belum diatur oleh pemilik.",
+                              }));
+                            }
+                            return;
+                          }
+                          const lines = [
+                            `Halo *${card.businessName || "Admin"}*, saya mengisi formulir *${block.title}*:`,
+                            "",
+                            ...entries.map((ent) => `• *${ent.label}:* ${ent.value}`),
+                          ];
+                          trackClick("whatsapp");
+                          window.open(
+                            `https://wa.me/${normalizedWa}?text=${encodeURIComponent(lines.join("\n"))}`,
+                            "_blank",
+                            "noopener,noreferrer"
+                          );
+                        }
                       }}
                       className="space-y-3.5"
                     >
@@ -1555,11 +1620,16 @@ export default function WebsiteRenderer({
                       })}
                       <button
                         type="submit"
+                        disabled={isSending}
                         style={{ backgroundColor: primary }}
-                        className={`mt-2 flex w-full items-center justify-center gap-2 py-3 text-xs font-extrabold text-white shadow-xs transition hover:opacity-95 ${btnRadius}`}
+                        className={`mt-2 flex w-full items-center justify-center gap-2 py-3 text-xs font-extrabold text-white shadow-xs transition hover:opacity-95 disabled:opacity-60 ${btnRadius}`}
                       >
-                        <Send className="h-3.5 w-3.5" />
-                        {block.submitText || "Kirim ke WhatsApp"}
+                        {isSending ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Send className="h-3.5 w-3.5" />
+                        )}
+                        {isSending ? "Mengirim..." : block.submitText || "Kirim Pesan"}
                       </button>
                     </form>
                   </div>

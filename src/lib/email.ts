@@ -855,3 +855,60 @@ export async function sendPasswordResetEmail(opts: {
 
   return sendSystemEmail({ to: opts.toEmail, subject, html });
 }
+
+export async function sendFormSubmissionEmail(opts: {
+  toEmail: string;
+  ownerName: string;
+  businessName: string;
+  formTitle: string;
+  senderName: string;
+  senderContact: string;
+  entries: { label: string; value: string }[];
+}): Promise<{ ok: boolean; error?: string }> {
+  const subject = `Pesan Baru dari Website ${opts.businessName || "TapTic"}: ${opts.formTitle}`;
+  const rowsHtml = opts.entries
+    .map(
+      (e) =>
+        `<tr>
+          <td style="padding:7px 0;color:#64748b;vertical-align:top;width:38%;border-bottom:1px solid #f1f5f9;">${escapeHtml(e.label)}</td>
+          <td style="padding:7px 0;color:#0f172a;font-weight:600;border-bottom:1px solid #f1f5f9;white-space:pre-line;">${escapeHtml(e.value)}</td>
+        </tr>`
+    )
+    .join("");
+
+  const html = `<!DOCTYPE html>
+<html lang="id">
+<head><meta charset="utf-8" /></head>
+<body style="margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:540px;background-color:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;">
+          <tr>
+            <td style="background-color:#0f172a;padding:20px 24px;color:#ffffff;">
+              <div style="font-size:11px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;color:#93c5fd;">Pesan Masuk Website</div>
+              <div style="font-size:18px;font-weight:800;margin-top:4px;">${escapeHtml(opts.formTitle)}</div>
+              <div style="font-size:12px;opacity:0.85;margin-top:2px;">${escapeHtml(opts.businessName || "Website TapTic")}</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:22px 24px;">
+              <p style="margin:0 0 14px;font-size:13px;line-height:1.6;">Halo <strong>${escapeHtml(opts.ownerName || "Owner")}</strong>, ada pengunjung baru yang mengisi formulir di website Anda:</p>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:13px;border-top:1px solid #e2e8f0;">
+                ${rowsHtml}
+              </table>
+              <div style="text-align:center;margin-top:20px;">
+                <a href="${escapeHtml(getAppBaseUrl())}/dashboard" style="display:inline-block;background-color:#2563eb;color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;padding:11px 22px;border-radius:10px;">Lihat di Dashboard Owner</a>
+              </div>
+              <p style="margin:16px 0 0;font-size:11px;color:#94a3b8;text-align:center;">Pesan ini juga tersimpan otomatis di tab Pesan pada Dashboard Owner Anda.</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  return sendSystemEmail({ to: opts.toEmail, subject, html });
+}

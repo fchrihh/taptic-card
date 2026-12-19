@@ -136,8 +136,9 @@ model Card {
   products       ProductItem[]
   orders         Order[]
   shifts         PosShift[]
-  loyaltyMembers LoyaltyMember[]
-  subscriptions  SubscriptionPayment[]
+  loyaltyMembers  LoyaltyMember[]
+  subscriptions   SubscriptionPayment[]
+  formSubmissions FormSubmission[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -307,4 +308,19 @@ model PasswordResetToken {
   createdAt DateTime  @default(now())
 
   @@index([userId, createdAt])
+}
+
+model FormSubmission {
+  id            String   @id @default(cuid())
+  cardId        String
+  card          Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  formTitle     String   @default("Formulir Website") @db.VarChar(150)
+  senderName    String   @default("") @db.VarChar(120)
+  senderContact String   @default("") @db.VarChar(120)
+  payload       String   @db.LongText // JSON array of { label, value }
+  status        String   @default("NEW") @db.VarChar(16) // "NEW" | "READ" | "DONE"
+  createdAt     DateTime @default(now())
+
+  @@index([cardId, createdAt])
+  @@index([cardId, status])
 }
