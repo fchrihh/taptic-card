@@ -1,8 +1,27 @@
 "use client";
 
 import { useState } from "react";
-import { Check, CheckCircle2, Copy, KeyRound, Loader2, Printer, Save } from "lucide-react";
+import {
+  Bike,
+  Check,
+  CheckCircle2,
+  Code2,
+  Copy,
+  KeyRound,
+  Loader2,
+  Printer,
+  RefreshCw,
+  Save,
+  ShieldCheck,
+} from "lucide-react";
 import { printReceipt, type PosCardInfo, type PosOrder } from "@/lib/pos";
+import {
+  CHANNEL_META,
+  ONLINE_DELIVERY_CHANNELS,
+  parseDeliveryConfig,
+  type DeliveryConfig,
+  type OnlineDeliveryChannel,
+} from "@/lib/delivery";
 
 export interface PosSettingsValues {
   taxPercent: number;
@@ -10,6 +29,8 @@ export interface PosSettingsValues {
   receiptFooter: string;
   receiptPaperWidth: number;
   posPin?: string;
+  deliveryConfig?: DeliveryConfig;
+  deliveryWebhookSecret?: string;
 }
 
 export default function PosSettings({
@@ -24,10 +45,54 @@ export default function PosSettings({
   const [footer, setFooter] = useState(card.receiptFooter);
   const [paper, setPaper] = useState(card.receiptPaperWidth === 80 ? 80 : 58);
   const [posPin, setPosPin] = useState(card.posPin || "");
+  const [deliveryConfig, setDeliveryConfig] = useState<DeliveryConfig>(() =>
+    parseDeliveryConfig(card.deliveryConfig)
+  );
+  const [webhookSecret, setWebhookSecret] = useState(card.deliveryWebhookSecret || "");
+  const [rotatingSecret, setRotatingSecret] = useState(false);
+  const [copiedWebhookUrl, setCopiedWebhookUrl] = useState(false);
+  const [copiedSecret, setCopiedSecret] = useState(false);
+  const [showPayloadExample, setShowPayloadExample] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+
+  function updateDeliveryRule(
+    ch: OnlineDeliveryChannel,
+    patch: Partial<{ enabled: boolean; commissionPct: number; markupPct: number }>
+  ) {
+    setDeliveryConfig((prev) => ({
+      ...prev,
+      [ch]: { ...prev[ch], ...patch },
+    }));
+  }
+
+  async function handleRotateSecret() {
+    setRotatingSecret(true);
+    setError("");
+    setMessage("");
+    try {
+      const res = await fetch(`/api/owner/cards/${card.id}/pos/settings`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rotateWebhookSecret: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Gagal membuat secret webhook");
+        return;
+      }
+      const nextSecret = String(data.settings?.deliveryWebhookSecret || "");
+      setWebhookSecret(nextSecret);
+      onSaved(data.settings as PosSettingsValues);
+      setMessage("Webhook secret baru berhasil dibuat. Segera perbarui konfigurasi aggregator Anda.");
+    } catch {
+      setError("Gagal terhubung ke server");
+    } finally {
+      setRotatingSecret(false);
+    }
+  }
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -35,12 +100,13 @@ export default function PosSettings({
     setError("");
     setMessage("");
     try {
-      const body: PosSettingsValues = {
+      const body = {
         taxPercent: Math.min(100, Math.max(0, Math.round(Number(tax) || 0))),
         serviceChargePercent: Math.min(100, Math.max(0, Math.round(Number(service) || 0))),
         receiptFooter: footer.trim(),
         receiptPaperWidth: paper,
         posPin: posPin.trim(),
+        deliveryConfig,
       };
       const res = await fetch(`/api/owner/cards/${card.id}/pos/settings`, {
         method: "PATCH",
@@ -213,6 +279,205 @@ export default function PosSettings({
                 {copiedLink ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                 {copiedLink ? "Link Kasir Disalin!" : "Salin Link Login Kasir"}
               </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Pesan Antar Online (GoFood, GrabFood, ShopeeFood) */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <h2 className="flex items-center gap-2 text-base font-extrabold">
+            <Bike className="h-4 w-4 text-blue-600" />
+            Channel Pesan Antar Online (Ojol)
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Atur persentase <strong>Markup Harga</strong> otomatis saat kasir memilih channel Ojol serta{" "}
+            <strong>Komisi Platform</strong> agar estimasi Laba Bersih di laporan tetap akurat.
+          </p>
+
+          <div className="mt-4 space-y-2.5">
+            {ONLINE_DELIVERY_CHANNELS.map((ch) => {
+              const rule = deliveryConfig[ch];
+              const meta = CHANNEL_META[ch];
+              return (
+                <div
+                  key={ch}
+                  className="grid items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 sm:grid-cols-12"
+                >
+                  <div className="flex items-center justify-between sm:col-span-4">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{ backgroundColor: meta.dotColor }}
+                      />
+                      <span className="text-sm font-bold text-slate-900">{meta.label}</span>
+                    </div>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-slate-600">
+                      <input
+                        type="checkbox"
+                        checked={rule.enabled}
+                        onChange={(e) => updateDeliveryRule(ch, { enabled: e.target.checked })}
+                        className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                      />
+                      Aktif
+                    </label>
+                  </div>
+                  <div className="sm:col-span-4">
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                      Markup Harga (%)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={80}
+                      step={0.5}
+                      disabled={!rule.enabled}
+                      value={rule.markupPct}
+                      onChange={(e) =>
+                        updateDeliveryRule(ch, {
+                          markupPct: Math.max(0, Math.min(80, Number(e.target.value) || 0)),
+                        })
+                      }
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold tabular-nums outline-none focus:border-blue-500 disabled:bg-slate-100 disabled:text-slate-400"
+                    />
+                  </div>
+                  <div className="sm:col-span-4">
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                      Komisi Platform (%)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={80}
+                      step={0.5}
+                      disabled={!rule.enabled}
+                      value={rule.commissionPct}
+                      onChange={(e) =>
+                        updateDeliveryRule(ch, {
+                          commissionPct: Math.max(0, Math.min(80, Number(e.target.value) || 0)),
+                        })
+                      }
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold tabular-nums outline-none focus:border-blue-500 disabled:bg-slate-100 disabled:text-slate-400"
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Webhook Bridge Layer 3 */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-extrabold">
+                <ShieldCheck className="h-4 w-4 text-blue-600" />
+                Webhook Bridge (Auto-Order dari Aggregator)
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Sambungkan aggregator resmi (OrderOut, Deliverect, atau otomasi n8n/Make) agar pesanan
+                GoFood/GrabFood/ShopeeFood masuk otomatis ke antrean dapur &amp; potong stok.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4 space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                Endpoint URL (POST)
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  readOnly
+                  value={
+                    typeof window !== "undefined"
+                      ? `${window.location.origin}/api/integrations/delivery/${card.id}`
+                      : `/api/integrations/delivery/${card.id}`
+                  }
+                  className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-700"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const url = `${window.location.origin}/api/integrations/delivery/${card.id}`;
+                    navigator.clipboard?.writeText(url);
+                    setCopiedWebhookUrl(true);
+                    setTimeout(() => setCopiedWebhookUrl(false), 2000);
+                  }}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  {copiedWebhookUrl ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedWebhookUrl ? "Disalin" : "Salin"}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                Header Secret (<code className="font-mono">x-taptic-secret</code>)
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="text"
+                  readOnly
+                  value={webhookSecret || "Belum dibuat — klik tombol Generate Secret"}
+                  className="min-w-[200px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-700"
+                />
+                {webhookSecret && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(webhookSecret);
+                      setCopiedSecret(true);
+                      setTimeout(() => setCopiedSecret(false), 2000);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                  >
+                    {copiedSecret ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copiedSecret ? "Disalin" : "Salin"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={rotatingSecret}
+                  onClick={handleRotateSecret}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+                >
+                  {rotatingSecret ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  )}
+                  {webhookSecret ? "Ganti Secret" : "Generate Secret"}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <button
+                type="button"
+                onClick={() => setShowPayloadExample((v) => !v)}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-700 hover:underline"
+              >
+                <Code2 className="h-3.5 w-3.5" />
+                {showPayloadExample ? "Sembunyikan contoh payload JSON" : "Lihat contoh payload JSON"}
+              </button>
+              {showPayloadExample && (
+                <pre className="mt-2 overflow-x-auto rounded-xl bg-slate-900 p-3 font-mono text-[11px] leading-relaxed text-slate-100">
+{`POST /api/integrations/delivery/${card.id}
+Header: x-taptic-secret: ${webhookSecret || "<SECRET_ANDA>"}
+
+{
+  "channel": "GOFOOD",
+  "externalOrderId": "F-104299",
+  "customerName": "Driver GoFood - Budi",
+  "notes": "Tanpa sambal",
+  "items": [
+    { "name": "Es Kopi Susu", "quantity": 2, "price": 30000 }
+  ]
+}`}
+                </pre>
+              )}
             </div>
           </div>
         </div>

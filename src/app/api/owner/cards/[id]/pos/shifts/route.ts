@@ -54,7 +54,7 @@ async function computeShiftStats(cardId: string, since: Date) {
     }
     const itemsCost = o.items.reduce((sum, it) => sum + (it.costPrice || 0) * it.quantity, 0);
     const itemsRev = o.items.reduce((sum, it) => sum + it.subtotal, 0);
-    totalProfit += Math.max(0, itemsRev - o.discountAmount - itemsCost);
+    totalProfit += Math.max(0, itemsRev - o.discountAmount - (o.platformFee || 0) - itemsCost);
   }
 
   return { cashSales, nonCashSales, totalSales, totalProfit, orderCount };

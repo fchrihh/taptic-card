@@ -6,6 +6,7 @@ import { getPosStaffSession } from "@/lib/pos-auth";
 import { prisma } from "@/lib/prisma";
 import { buildUpgradeWhatsAppUrl, isCardBusiness } from "@/lib/plans";
 import { parseVariants } from "@/lib/variants";
+import { parseDeliveryConfig } from "@/lib/delivery";
 import PosApp from "@/components/pos/PosApp";
 import PosPinGate from "@/components/pos/PosPinGate";
 import type { PosCardInfo, PosProduct } from "@/lib/pos";
@@ -105,6 +106,8 @@ export default async function PosPage({
     receiptFooter: card.receiptFooter,
     receiptPaperWidth: card.receiptPaperWidth,
     posPin: isOwner ? card.posPin : undefined,
+    deliveryConfig: parseDeliveryConfig(card.deliveryConfig),
+    deliveryWebhookSecret: isOwner ? card.deliveryWebhookSecret : undefined,
   };
 
   const products: PosProduct[] = card.products.map((p) => ({

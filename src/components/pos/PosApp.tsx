@@ -188,14 +188,19 @@ export default function PosApp({
 
         if (known) {
           const fresh = list.filter(
-            (o) => !known.has(o.id) && o.source === "ONLINE" && o.status === "PENDING_PAYMENT"
+            (o) =>
+              !known.has(o.id) &&
+              ((o.source === "ONLINE" && o.status === "PENDING_PAYMENT") ||
+                (o.source === "DELIVERY" && o.status === "CONFIRMED"))
           );
           if (fresh.length > 0) {
             const first = fresh[0];
+            const label =
+              first.source === "DELIVERY"
+                ? `Order ${first.channel || "Ojol"} masuk (${first.externalOrderId || first.orderCode})`
+                : `Pesanan baru ${first.orderCode}${first.tableNumber ? ` • Meja ${first.tableNumber}` : ""}`;
             showToast(
-              `Pesanan baru ${first.orderCode}${first.tableNumber ? ` • Meja ${first.tableNumber}` : ""} • ${rp(
-                first.totalAmount
-              )}${fresh.length > 1 ? ` (+${fresh.length - 1} lainnya)` : ""}`,
+              `${label} • ${rp(first.totalAmount)}${fresh.length > 1 ? ` (+${fresh.length - 1} lainnya)` : ""}`,
               "alert"
             );
             lastChimeRef.current = Date.now();
@@ -473,7 +478,7 @@ export default function PosApp({
         {!isStaff && (
           <div className={tab === "settings" ? "flex min-h-0 flex-1" : "hidden"}>
             <PosSettings
-              key={`${card.taxPercent}-${card.serviceChargePercent}-${card.receiptPaperWidth}-${card.posPin || ""}`}
+              key={card.id}
               card={card}
               onSaved={(s: PosSettingsValues) => setCard((prev) => ({ ...prev, ...s }))}
             />

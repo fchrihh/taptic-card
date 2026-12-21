@@ -4,6 +4,12 @@ import { prisma } from "@/lib/prisma";
 import { requirePosAccess } from "@/lib/pos-auth";
 import { calcTotals } from "@/lib/pos";
 import { awardLoyaltyStampIfEligible } from "@/lib/loyalty";
+import {
+  calcDeliveryItemPrice,
+  calcPlatformFee,
+  isOnlineDeliveryChannel,
+  parseDeliveryConfig,
+} from "@/lib/delivery";
 import { generateOrderCode } from "@/lib/utils";
 import { parseVariants, resolveSelectedVariants } from "@/lib/variants";
 
@@ -32,8 +38,10 @@ const createPosOrderSchema = z
     customerEmail: z.string().max(255).optional().default(""),
     tableNumber: z.string().max(30).optional().default(""),
     orderType: z.enum(["DINE_IN", "TAKEAWAY"]).default("DINE_IN"),
+    channel: z.enum(["DIRECT", "GOFOOD", "GRABFOOD", "SHOPEEFOOD"]).optional().default("DIRECT"),
+    externalOrderId: z.string().trim().max(60).optional().default(""),
     notes: z.string().max(300).optional().default(""),
-    paymentMethod: z.enum(["CASH", "QRIS", "TRANSFER", "CARD"]).default("CASH"),
+    paymentMethod: z.enum(["CASH", "QRIS", "TRANSFER", "CARD", "OJOL"]).default("CASH"),
     discountType: z.enum(["NONE", "PERCENT", "NOMINAL"]).default("NONE"),
     discountValue: z.number().min(0).max(100_000_000).default(0),
     payNow: z.boolean().default(true),
@@ -103,7 +111,12 @@ export async function POST(
       if (!resolved.ok) {
         return NextResponse.json({ error: `${p.name}: ${resolved.error}` }, { status: 400 });
       }
-      const unitPrice = p.price + resolved.extraPrice;
+      const deliveryCfg = parseDeliveryConfig(card.deliveryConfig);
+      const markupPct = isOnlineDeliveryChannel(d.channel)
+        ? deliveryCfg[d.channel].markupPct
+        : 0;
+      const baseUnitPrice = p.price + resolved.extraPrice;
+      const unitPrice = markupPct > 0 ? calcDeliveryItemPrice(baseUnitPrice, markupPct) : baseUnitPrice;
       lines.push({
         productId: p.id,
         productName: `${p.name}${resolved.suffix}`.slice(0, 150),
@@ -171,29 +184,40 @@ export async function POST(
         });
       }
 
+      const deliveryCfg = parseDeliveryConfig(card.deliveryConfig);
+      const isOjol = isOnlineDeliveryChannel(d.channel);
+      const platformFee = isOnlineDeliveryChannel(d.channel)
+        ? calcPlatformFee(totals.subtotal, deliveryCfg[d.channel].commissionPct)
+        : 0;
+      const effectivePaymentMethod = isOjol ? "OJOL" : d.paymentMethod;
+      const effectiveOrderType = isOjol ? "TAKEAWAY" : d.orderType;
+
       return tx.order.create({
         data: {
           orderCode,
           cardId: id,
-          source: "POS",
-          orderType: d.orderType,
-          customerName: d.customerName.trim() || "Pelanggan",
+          source: isOjol ? "DELIVERY" : "POS",
+          channel: d.channel,
+          externalOrderId: d.externalOrderId.trim(),
+          orderType: effectiveOrderType,
+          customerName: d.customerName.trim() || (isOjol ? `Driver ${d.channel}` : "Pelanggan"),
           customerPhone: d.customerPhone.trim(),
           customerEmail: d.customerEmail.trim().toLowerCase(),
-          tableNumber: d.tableNumber.trim(),
+          tableNumber: isOjol ? "" : d.tableNumber.trim(),
           notes: d.notes.trim(),
           cashierName: session.name,
-          paymentMethod: d.paymentMethod,
+          paymentMethod: effectivePaymentMethod,
           uniqueCode: 0,
           subtotal: totals.subtotal,
           discountAmount: totals.discount,
           serviceAmount: totals.service,
           taxAmount: totals.tax,
+          platformFee,
           totalAmount: totals.total,
-          cashReceived,
-          changeAmount,
-          status: d.payNow ? "CONFIRMED" : "PENDING_PAYMENT",
-          paidAt: d.payNow ? new Date() : null,
+          cashReceived: isOjol ? 0 : cashReceived,
+          changeAmount: isOjol ? 0 : changeAmount,
+          status: d.payNow || isOjol ? "CONFIRMED" : "PENDING_PAYMENT",
+          paidAt: d.payNow || isOjol ? new Date() : null,
           items: { create: lines },
         },
         include: { items: true },

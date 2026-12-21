@@ -121,6 +121,13 @@ export default function SocialIcon({ platform, size = "md" }: SocialIconProps) {
         </span>
       );
 
+    case "shopeefood":
+      return (
+        <span className={`${boxClass} bg-[#EE4D2D]`}>
+          <UtensilsCrossed className={svgClass} />
+        </span>
+      );
+
     case "website":
       return (
         <span className={`${boxClass} bg-blue-600`}>

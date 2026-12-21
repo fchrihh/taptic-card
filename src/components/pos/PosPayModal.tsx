@@ -15,6 +15,7 @@ import {
   Mail,
   Send,
   Bluetooth,
+  Bike,
 } from "lucide-react";
 import { generateDynamicQris, isValidQrisPayload } from "@/lib/qris";
 import {
@@ -38,6 +39,7 @@ const METHOD_ICONS: Record<PaymentMethod, React.ReactNode> = {
   QRIS: <QrCode className="h-4 w-4" />,
   TRANSFER: <Landmark className="h-4 w-4" />,
   CARD: <CreditCard className="h-4 w-4" />,
+  OJOL: <Bike className="h-4 w-4" />,
 };
 
 const METHODS: PaymentMethod[] = ["CASH", "QRIS", "TRANSFER", "CARD"];

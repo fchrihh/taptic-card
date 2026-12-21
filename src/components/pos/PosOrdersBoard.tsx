@@ -33,6 +33,7 @@ import {
   type PosProduct,
 } from "@/lib/pos";
 import { normalizeWhatsApp } from "@/lib/utils";
+import { CHANNEL_META, isOnlineDeliveryChannel } from "@/lib/delivery";
 import { PaidModal, PosPayModal } from "./PosPayModal";
 import PosSplitBillModal from "./PosSplitBillModal";
 import { useConfirmDialog } from "@/components/ConfirmModal";
@@ -90,7 +91,7 @@ export default function PosOrdersBoard({
   const { askConfirm, confirmModalElement } = useConfirmDialog();
   const [now, setNow] = useState(() => Date.now());
   const [search, setSearch] = useState("");
-  const [source, setSource] = useState<"ALL" | "ONLINE" | "POS">("ALL");
+  const [source, setSource] = useState<"ALL" | "ONLINE" | "POS" | "DELIVERY">("ALL");
   const [view, setView] = useState<"active" | "history">("active");
   const [payTarget, setPayTarget] = useState<PosOrder | null>(null);
   const [splitTarget, setSplitTarget] = useState<PosOrder | null>(null);
@@ -112,6 +113,7 @@ export default function PosOrdersBoard({
       if (!q) return true;
       return (
         o.orderCode.toLowerCase().includes(q) ||
+        (o.externalOrderId || "").toLowerCase().includes(q) ||
         o.customerName.toLowerCase().includes(q) ||
         o.tableNumber.toLowerCase() === q ||
         `meja ${o.tableNumber}`.toLowerCase().includes(q) ||
@@ -204,13 +206,30 @@ export default function PosOrdersBoard({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-mono text-sm font-extrabold">{order.orderCode}</span>
-              <span
-                className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
-                  order.source === "ONLINE" ? "bg-fuchsia-100 text-fuchsia-800" : "bg-slate-200 text-slate-700"
-                }`}
-              >
-                {order.source === "ONLINE" ? "ONLINE" : "KASIR"}
-              </span>
+              {isOnlineDeliveryChannel(order.channel) ? (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${
+                    CHANNEL_META[order.channel].badgeClass
+                  }`}
+                >
+                  <span
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{ backgroundColor: CHANNEL_META[order.channel].dotColor }}
+                  />
+                  {CHANNEL_META[order.channel].shortLabel}
+                  {order.externalOrderId ? ` • ${order.externalOrderId}` : ""}
+                </span>
+              ) : (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                    order.source === "ONLINE"
+                      ? "bg-blue-50 text-blue-800"
+                      : "bg-slate-200 text-slate-700"
+                  }`}
+                >
+                  {order.source === "ONLINE" ? "ONLINE" : "KASIR"}
+                </span>
+              )}
             </div>
             <div className="mt-0.5 truncate text-xs font-semibold text-slate-700">{order.customerName}</div>
           </div>
@@ -268,12 +287,16 @@ export default function PosOrdersBoard({
           </div>
         )}
 
-        {(order.discountAmount > 0 || order.serviceAmount > 0 || order.taxAmount > 0) && (
+        {(order.discountAmount > 0 ||
+          order.serviceAmount > 0 ||
+          order.taxAmount > 0 ||
+          (order.platformFee || 0) > 0) && (
           <div className="mt-2 text-[10px] text-slate-500">
             Subtotal {rp(orderSubtotal(order))}
             {order.discountAmount > 0 && ` • Diskon -${rp(order.discountAmount)}`}
             {order.serviceAmount > 0 && ` • Service ${rp(order.serviceAmount)}`}
             {order.taxAmount > 0 && ` • Pajak ${rp(order.taxAmount)}`}
+            {(order.platformFee || 0) > 0 && ` • Komisi Ojol -${rp(order.platformFee || 0)}`}
           </div>
         )}
 
@@ -414,14 +437,14 @@ export default function PosOrdersBoard({
           />
         </div>
         <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-xs font-bold">
-          {(["ALL", "ONLINE", "POS"] as const).map((s) => (
+          {(["ALL", "ONLINE", "POS", "DELIVERY"] as const).map((s) => (
             <button
               key={s}
               type="button"
               onClick={() => setSource(s)}
               className={`rounded-lg px-3 py-1.5 ${source === s ? "bg-white shadow-xs text-slate-900" : "text-slate-500"}`}
             >
-              {s === "ALL" ? "Semua" : s === "ONLINE" ? "Online" : "Kasir"}
+              {s === "ALL" ? "Semua" : s === "ONLINE" ? "Online" : s === "POS" ? "Kasir" : "Ojol"}
             </button>
           ))}
         </div>

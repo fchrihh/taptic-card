@@ -95,6 +95,14 @@ export const SOCIAL_PLATFORMS: SocialPlatformConfig[] = [
     placeholder: "https://r.grab.com/...",
   },
   {
+    value: "shopeefood",
+    name: "ShopeeFood",
+    mode: "url",
+    prefix: "",
+    urlBase: "",
+    placeholder: "https://shopeefood.co.id/...",
+  },
+  {
     value: "website",
     name: "Website",
     mode: "url",
@@ -111,6 +119,8 @@ export const SOCIAL_PLATFORMS: SocialPlatformConfig[] = [
     placeholder: "https://...",
   },
 ];
+
+export const DELIVERY_PLATFORMS = new Set(["gofood", "grabfood", "shopeefood"]);
 
 export function getPlatformConfig(platform: string): SocialPlatformConfig {
   return (

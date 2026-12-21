@@ -93,8 +93,10 @@ model Card {
   taxPercent           Int    @default(0)
   serviceChargePercent Int    @default(0)
   receiptFooter        String @default("Terima kasih sudah berkunjung!") @db.VarChar(200)
-  receiptPaperWidth    Int    @default(58)
-  posPin               String @default("") @db.VarChar(20)
+  receiptPaperWidth     Int     @default(58)
+  posPin                String  @default("") @db.VarChar(20)
+  deliveryConfig        String? @db.LongText
+  deliveryWebhookSecret String  @default("") @db.VarChar(80)
 
   // Visual Website / Landing Page Builder (PRO)
   enableWebsite Boolean @default(false)
@@ -176,8 +178,10 @@ model Order {
   orderCode      String      @unique @db.VarChar(24)
   cardId         String
   card           Card        @relation(fields: [cardId], references: [id], onDelete: Cascade)
-  source         String      @default("ONLINE") @db.VarChar(10) // "ONLINE" | "POS"
-  orderType      String      @default("DINE_IN") @db.VarChar(12) // "DINE_IN" | "TAKEAWAY"
+  source           String      @default("ONLINE") @db.VarChar(10) // "ONLINE" | "POS" | "DELIVERY"
+  channel          String      @default("DIRECT") @db.VarChar(20) // "DIRECT" | "GOFOOD" | "GRABFOOD" | "SHOPEEFOOD"
+  externalOrderId  String      @default("") @db.VarChar(60)
+  orderType        String      @default("DINE_IN") @db.VarChar(12) // "DINE_IN" | "TAKEAWAY"
   customerName   String      @db.VarChar(100)
   customerPhone  String      @default("") @db.VarChar(30)
   customerEmail  String      @default("") @db.VarChar(255)
@@ -191,8 +195,9 @@ model Order {
   subtotal       Int         @default(0)
   discountAmount Int         @default(0)
   serviceAmount  Int         @default(0)
-  taxAmount      Int         @default(0)
-  totalAmount    Int
+  taxAmount        Int         @default(0)
+  platformFee      Int         @default(0)
+  totalAmount      Int
   cashReceived   Int         @default(0)
   changeAmount   Int         @default(0)
   status            String      @default("PENDING_PAYMENT") @db.VarChar(30)
@@ -205,6 +210,7 @@ model Order {
   @@index([cardId, createdAt])
   @@index([cardId, paidAt])
   @@index([cardId, status])
+  @@index([cardId, externalOrderId])
 }
 
 model OrderItem {

@@ -28,6 +28,7 @@ import {
   type PosOrder,
   type SummaryRow,
 } from "@/lib/pos";
+import { CHANNEL_META, isOnlineDeliveryChannel, type OrderChannel } from "@/lib/delivery";
 
 interface PosShiftData {
   id: string;
@@ -245,7 +246,8 @@ export default function PosReports({
     );
     const itemsSold = paid.reduce((s, o) => s + o.items.reduce((a, i) => a + i.quantity, 0), 0);
     const discount = paid.reduce((s, o) => s + o.discountAmount, 0);
-    const netProfit = Math.max(0, itemsRevenue - discount - totalCost);
+    const platformFee = paid.reduce((s, o) => s + (o.platformFee || 0), 0);
+    const netProfit = Math.max(0, itemsRevenue - discount - totalCost - platformFee);
     const tax = paid.reduce((s, o) => s + o.taxAmount, 0);
     const service = paid.reduce((s, o) => s + o.serviceAmount, 0);
     const cancelled = orders.filter((o) => o.status === "CANCELLED").length;
@@ -254,6 +256,7 @@ export default function PosReports({
     const byPayment = new Map<string, { count: number; amount: number }>();
     const bySource = new Map<string, { count: number; amount: number }>();
     const byType = new Map<string, { count: number; amount: number }>();
+    const byChannel = new Map<OrderChannel, { count: number; amount: number; fee: number }>();
     const products = new Map<string, { qty: number; revenue: number }>();
 
     paid.forEach((o) => {
@@ -264,6 +267,13 @@ export default function PosReports({
       add(byPayment, o.paymentMethod);
       add(bySource, o.source);
       add(byType, o.orderType);
+      const ch: OrderChannel = isOnlineDeliveryChannel(o.channel) ? o.channel : "DIRECT";
+      const curCh = byChannel.get(ch) || { count: 0, amount: 0, fee: 0 };
+      byChannel.set(ch, {
+        count: curCh.count + 1,
+        amount: curCh.amount + o.totalAmount,
+        fee: curCh.fee + (o.platformFee || 0),
+      });
       o.items.forEach((i) => {
         const cur = products.get(i.productName) || { qty: 0, revenue: 0 };
         products.set(i.productName, { qty: cur.qty + i.quantity, revenue: cur.revenue + i.subtotal });
@@ -300,6 +310,7 @@ export default function PosReports({
       paid,
       revenue,
       totalCost,
+      platformFee,
       netProfit,
       count: paid.length,
       avg: paid.length ? Math.round(revenue / paid.length) : 0,
@@ -312,6 +323,12 @@ export default function PosReports({
       byPayment: Array.from(byPayment.entries()).sort((a, b) => b[1].amount - a[1].amount),
       bySource,
       byType,
+      byChannel: Array.from(byChannel.entries()).sort((a, b) => b[1].amount - a[1].amount),
+      hasDeliveryOrders:
+        (byChannel.get("GOFOOD")?.count || 0) +
+          (byChannel.get("GRABFOOD")?.count || 0) +
+          (byChannel.get("SHOPEEFOOD")?.count || 0) >
+        0,
       topProducts: Array.from(products.entries())
         .sort((a, b) => b[1].qty - a[1].qty)
         .slice(0, 10),
@@ -322,17 +339,21 @@ export default function PosReports({
 
   function exportCsv() {
     const header = [
-      "Kode", "Tanggal", "Sumber", "Jenis", "Meja", "Pelanggan", "Kasir", "Item",
-      "Subtotal", "Modal (HPP)", "Diskon", "Laba Bersih", "Service", "Pajak", "Kode Unik", "Total", "Pembayaran", "Status",
+      "Kode", "Tanggal", "Sumber", "Channel", "No. Order Ojol", "Jenis", "Meja", "Pelanggan", "Kasir", "Item",
+      "Subtotal", "Modal (HPP)", "Diskon", "Komisi Platform", "Laba Bersih", "Service", "Pajak", "Kode Unik", "Total", "Pembayaran", "Status",
     ];
     const rows = orders.map((o) => {
       const sub = orderSubtotal(o);
       const cost = o.items.reduce((a, i) => a + (i.costPrice || 0) * i.quantity, 0);
-      const profit = Math.max(0, sub - o.discountAmount - cost);
+      const fee = o.platformFee || 0;
+      const profit = Math.max(0, sub - o.discountAmount - cost - fee);
+      const ch = isOnlineDeliveryChannel(o.channel) ? CHANNEL_META[o.channel].shortLabel : "Direct";
       return [
         o.orderCode,
         new Date(o.createdAt).toLocaleString("id-ID"),
         o.source,
+        ch,
+        o.externalOrderId || "",
         o.orderType === "TAKEAWAY" ? "Bawa Pulang" : "Makan di Tempat",
         o.tableNumber,
         o.customerName,
@@ -341,6 +362,7 @@ export default function PosReports({
         sub,
         cost,
         o.discountAmount,
+        fee,
         profit,
         o.serviceAmount,
         o.taxAmount,
@@ -364,6 +386,9 @@ export default function PosReports({
     const rows: SummaryRow[] = [
       { label: "Omzet", value: rp(stats.revenue), bold: true },
       { label: "Total Modal (HPP)", value: rp(stats.totalCost) },
+      ...(stats.platformFee > 0
+        ? [{ label: "Potongan Komisi Ojol", value: `-${rp(stats.platformFee)}` }]
+        : []),
       { label: "Estimasi Laba Bersih", value: rp(stats.netProfit), bold: true },
       { label: "Jumlah Transaksi", value: String(stats.count) },
       { label: "Rata-rata / Transaksi", value: rp(stats.avg) },
@@ -493,9 +518,11 @@ export default function PosReports({
                   {[
                     ["Pesanan Online", `${stats.bySource.get("ONLINE")?.count || 0}x • ${rp(stats.bySource.get("ONLINE")?.amount || 0)}`],
                     ["Pesanan Kasir (POS)", `${stats.bySource.get("POS")?.count || 0}x • ${rp(stats.bySource.get("POS")?.amount || 0)}`],
+                    ["Pesanan Ojol (Delivery)", `${stats.bySource.get("DELIVERY")?.count || 0}x • ${rp(stats.bySource.get("DELIVERY")?.amount || 0)}`],
                     ["Makan di Tempat", `${stats.byType.get("DINE_IN")?.count || 0}x`],
                     ["Bawa Pulang", `${stats.byType.get("TAKEAWAY")?.count || 0}x`],
                     ["Total Modal (HPP)", rp(stats.totalCost)],
+                    ...(stats.platformFee > 0 ? [["Komisi Platform Ojol", `-${rp(stats.platformFee)}`]] : []),
                     ["Laba Bersih", rp(stats.netProfit)],
                     ["Total Diskon", rp(stats.discount)],
                     ["Total Service", rp(stats.service)],
@@ -529,6 +556,60 @@ export default function PosReports({
                 )}
               </div>
             </div>
+            {stats.hasDeliveryOrders && (
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-extrabold text-slate-900">
+                      Ringkasan per Channel &amp; Komisi Ojol
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      Komisi platform otomatis dipotong dari estimasi Laba Bersih dan tidak masuk hitungan laci tunai.
+                    </p>
+                  </div>
+                  <span className="rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-bold tabular-nums text-amber-800">
+                    Total Komisi: -{rp(stats.platformFee)}
+                  </span>
+                </div>
+                <div className="overflow-x-auto rounded-xl border border-slate-200">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-[11px] font-bold text-slate-500">
+                      <tr>
+                        <th className="px-3 py-2">Channel</th>
+                        <th className="px-3 py-2 text-right">Order</th>
+                        <th className="px-3 py-2 text-right">Omzet Bruto</th>
+                        <th className="px-3 py-2 text-right">Komisi Platform</th>
+                        <th className="px-3 py-2 text-right">Terima Bersih</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 tabular-nums">
+                      {stats.byChannel.map(([ch, v]) => (
+                        <tr key={ch} className="hover:bg-slate-50/60">
+                          <td className="px-3 py-2 font-bold text-slate-900">
+                            <span className="inline-flex items-center gap-1.5">
+                              <span
+                                className="h-2 w-2 rounded-full"
+                                style={{ backgroundColor: CHANNEL_META[ch].dotColor }}
+                              />
+                              {CHANNEL_META[ch].label}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 text-right font-semibold">{v.count}x</td>
+                          <td className="px-3 py-2 text-right font-bold">{rp(v.amount)}</td>
+                          <td className="px-3 py-2 text-right font-semibold text-amber-700">
+                            {v.fee > 0 ? `-${rp(v.fee)}` : "Rp 0"}
+                          </td>
+                          <td className="px-3 py-2 text-right font-extrabold text-emerald-700">
+                            {rp(Math.max(0, v.amount - v.fee))}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
             {/* TUTUP SHIFT KASIR (CASH DRAWER CLOSING) */}
             <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">

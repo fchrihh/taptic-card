@@ -37,6 +37,7 @@ import {
 import type { WifiNetworkItem } from "@/lib/wifi";
 import QrModal from "./QrModal";
 import RecentOrderBanner from "./RecentOrderBanner";
+import { DELIVERY_PLATFORMS, getPlatformConfig } from "@/lib/socials";
 import SocialIcon from "./SocialIcon";
 import VariantPickerModal from "./VariantPickerModal";
 import LoyaltyCardWidget from "./LoyaltyCardWidget";
@@ -782,35 +783,74 @@ export default function PublicCardView({ card }: { card: PublicCardData }) {
           />
         )}
 
-        {/* Social Links */}
-        {card.showSocials && card.socials.length > 0 && (
-          <div className={`rounded-2xl border p-4 shadow-xs ${cardSurface}`}>
-            <h2 className="mb-3 text-sm font-bold">Sosial Media & Tautan</h2>
-            <div className="space-y-2">
-              {card.socials.map((item) => (
-                <a
-                  key={item.id}
-                  href={item.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => trackClick("social")}
-                  className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 transition hover:opacity-90 ${subSurface}`}
-                >
-                  <div className="flex items-center gap-3">
-                    <SocialIcon platform={item.platform} size="md" />
-                    <div>
-                      <div className="text-xs font-bold">{item.label}</div>
-                      <div className={`text-[11px] ${mutedText}`}>
-                        {PLATFORM_LABELS[item.platform] || item.platform}
+        {/* Pesan Antar Online (GoFood, GrabFood, ShopeeFood) */}
+        {card.showSocials &&
+          card.socials.some((item) => DELIVERY_PLATFORMS.has(item.platform)) && (
+            <div className={`rounded-2xl border p-4 shadow-xs ${cardSurface}`}>
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h2 className="text-sm font-bold">Pesan Antar Online</h2>
+                <span className={`text-[11px] font-medium ${mutedText}`}>Tersedia di aplikasi</span>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {card.socials
+                  .filter((item) => DELIVERY_PLATFORMS.has(item.platform))
+                  .map((item) => (
+                    <a
+                      key={item.id}
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => trackClick("social")}
+                      className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 transition hover:opacity-90 ${subSurface}`}
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <SocialIcon platform={item.platform} size="sm" />
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-bold">
+                            {getPlatformConfig(item.platform).name}
+                          </div>
+                          <div className={`truncate text-[10px] ${mutedText}`}>{item.label}</div>
+                        </div>
                       </div>
-                    </div>
-                  </div>
-                  <ExternalLink className={`h-4 w-4 ${mutedText}`} />
-                </a>
-              ))}
+                      <ExternalLink className={`h-3.5 w-3.5 shrink-0 ${mutedText}`} />
+                    </a>
+                  ))}
+              </div>
             </div>
-          </div>
-        )}
+          )}
+
+        {/* Social Links */}
+        {card.showSocials &&
+          card.socials.some((item) => !DELIVERY_PLATFORMS.has(item.platform)) && (
+            <div className={`rounded-2xl border p-4 shadow-xs ${cardSurface}`}>
+              <h2 className="mb-3 text-sm font-bold">Sosial Media & Tautan</h2>
+              <div className="space-y-2">
+                {card.socials
+                  .filter((item) => !DELIVERY_PLATFORMS.has(item.platform))
+                  .map((item) => (
+                    <a
+                      key={item.id}
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => trackClick("social")}
+                      className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 transition hover:opacity-90 ${subSurface}`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <SocialIcon platform={item.platform} size="md" />
+                        <div>
+                          <div className="text-xs font-bold">{item.label}</div>
+                          <div className={`text-[11px] ${mutedText}`}>
+                            {PLATFORM_LABELS[item.platform] || item.platform}
+                          </div>
+                        </div>
+                      </div>
+                      <ExternalLink className={`h-4 w-4 ${mutedText}`} />
+                    </a>
+                  ))}
+              </div>
+            </div>
+          )}
 
         {/* Product / Menu Catalog */}
         {card.showCatalog && card.products.length > 0 && (

@@ -45,6 +45,7 @@ import { saveRecentOrder } from "@/lib/recent-orders";
 import { buildCartLineKey, resolveSelectedVariants } from "@/lib/variants";
 import QrModal from "@/components/QrModal";
 import RecentOrderBanner from "@/components/RecentOrderBanner";
+import { DELIVERY_PLATFORMS, getPlatformConfig } from "@/lib/socials";
 import SocialIcon from "@/components/SocialIcon";
 import VariantPickerModal from "@/components/VariantPickerModal";
 import LoyaltyCardWidget from "@/components/LoyaltyCardWidget";
@@ -1831,32 +1832,65 @@ export default function WebsiteRenderer({
                       )}
                   </div>
 
-                  {/* Right: Socials */}
+                  {/* Right: Delivery Apps & Socials */}
                   {block.showSocials && card.showSocials && (
-                    <div className={`space-y-3 rounded-2xl border p-5 shadow-xs ${cardBg}`}>
-                      <h3 className="text-sm font-extrabold">Ikuti Kami di Sosial Media</h3>
-                      {card.socials.length === 0 ? (
-                        <p className={`text-xs ${textMuted}`}>Belum ada akun sosial media.</p>
-                      ) : (
+                    <div className={`space-y-4 rounded-2xl border p-5 shadow-xs ${cardBg}`}>
+                      {card.socials.some((s) => DELIVERY_PLATFORMS.has(s.platform)) && (
                         <div className="space-y-2">
-                          {card.socials.map((s) => (
-                            <a
-                              key={s.id}
-                              href={s.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={() => trackClick("social")}
-                              className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 transition hover:opacity-90 ${subtleBg}`}
-                            >
-                              <div className="flex items-center gap-3">
-                                <SocialIcon platform={s.platform} size="sm" />
-                                <span className="text-xs font-bold">{s.label}</span>
-                              </div>
-                              <ExternalLink className={`h-4 w-4 ${textMuted}`} />
-                            </a>
-                          ))}
+                          <h3 className="text-sm font-extrabold">Pesan Antar Online</h3>
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            {card.socials
+                              .filter((s) => DELIVERY_PLATFORMS.has(s.platform))
+                              .map((s) => (
+                                <a
+                                  key={s.id}
+                                  href={s.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={() => trackClick("social")}
+                                  className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 transition hover:opacity-90 ${subtleBg}`}
+                                >
+                                  <div className="flex min-w-0 items-center gap-2.5">
+                                    <SocialIcon platform={s.platform} size="sm" />
+                                    <span className="truncate text-xs font-bold">
+                                      {getPlatformConfig(s.platform).name}
+                                    </span>
+                                  </div>
+                                  <ExternalLink className={`h-3.5 w-3.5 shrink-0 ${textMuted}`} />
+                                </a>
+                              ))}
+                          </div>
                         </div>
                       )}
+
+                      <div className="space-y-2">
+                        <h3 className="text-sm font-extrabold">Ikuti Kami di Sosial Media</h3>
+                        {card.socials.filter((s) => !DELIVERY_PLATFORMS.has(s.platform)).length ===
+                        0 ? (
+                          <p className={`text-xs ${textMuted}`}>Belum ada akun sosial media.</p>
+                        ) : (
+                          <div className="space-y-2">
+                            {card.socials
+                              .filter((s) => !DELIVERY_PLATFORMS.has(s.platform))
+                              .map((s) => (
+                                <a
+                                  key={s.id}
+                                  href={s.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={() => trackClick("social")}
+                                  className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 transition hover:opacity-90 ${subtleBg}`}
+                                >
+                                  <div className="flex items-center gap-3">
+                                    <SocialIcon platform={s.platform} size="sm" />
+                                    <span className="text-xs font-bold">{s.label}</span>
+                                  </div>
+                                  <ExternalLink className={`h-4 w-4 ${textMuted}`} />
+                                </a>
+                              ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>

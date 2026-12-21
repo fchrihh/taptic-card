@@ -18,6 +18,7 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { playBeep, type PosOrder } from "@/lib/pos";
+import { CHANNEL_META, isOnlineDeliveryChannel } from "@/lib/delivery";
 
 export default function KdsBoard({
   cardId,
@@ -219,7 +220,15 @@ export default function KdsBoard({
                       </div>
 
                       <div className="mt-2 flex flex-wrap gap-1.5">
-                        {o.tableNumber ? (
+                        {isOnlineDeliveryChannel(o.channel) ? (
+                          <span
+                            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-extrabold text-white"
+                            style={{ backgroundColor: CHANNEL_META[o.channel].dotColor }}
+                          >
+                            {CHANNEL_META[o.channel].shortLabel}
+                            {o.externalOrderId ? ` • ${o.externalOrderId}` : ""}
+                          </span>
+                        ) : o.tableNumber ? (
                           <span className="inline-flex items-center gap-1 rounded-lg bg-indigo-500 px-2.5 py-1 text-xs font-extrabold text-white">
                             <Utensils className="h-3.5 w-3.5" /> Meja {o.tableNumber}
                           </span>
@@ -311,7 +320,15 @@ export default function KdsBoard({
                       </div>
 
                       <div className="mt-2 flex flex-wrap gap-1.5">
-                        {o.tableNumber ? (
+                        {isOnlineDeliveryChannel(o.channel) ? (
+                          <span
+                            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-extrabold text-white"
+                            style={{ backgroundColor: CHANNEL_META[o.channel].dotColor }}
+                          >
+                            {CHANNEL_META[o.channel].shortLabel}
+                            {o.externalOrderId ? ` • ${o.externalOrderId}` : ""}
+                          </span>
+                        ) : o.tableNumber ? (
                           <span className="inline-flex items-center gap-1 rounded-lg bg-indigo-500 px-2.5 py-1 text-xs font-extrabold text-white">
                             <Utensils className="h-3.5 w-3.5" /> Meja {o.tableNumber}
                           </span>

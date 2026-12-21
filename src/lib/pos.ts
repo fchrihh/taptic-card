@@ -4,9 +4,10 @@
  */
 
 import type { VariantGroup } from "./variants";
+import type { DeliveryConfig, OrderChannel } from "./delivery";
 
 export type DiscountType = "NONE" | "PERCENT" | "NOMINAL";
-export type PaymentMethod = "CASH" | "QRIS" | "TRANSFER" | "CARD";
+export type PaymentMethod = "CASH" | "QRIS" | "TRANSFER" | "CARD" | "OJOL";
 
 export interface PosTotals {
   subtotal: number;
@@ -44,6 +45,7 @@ export const PAYMENT_LABELS: Record<string, string> = {
   QRIS: "QRIS",
   TRANSFER: "Transfer",
   CARD: "Kartu / EDC",
+  OJOL: "Piutang Ojol",
 };
 
 export const STATUS_LABELS: Record<string, string> = {
@@ -96,6 +98,8 @@ export interface PosOrder {
   id: string;
   orderCode: string;
   source: string;
+  channel?: string;
+  externalOrderId?: string;
   orderType: string;
   customerName: string;
   customerPhone: string;
@@ -110,6 +114,7 @@ export interface PosOrder {
   discountAmount: number;
   serviceAmount: number;
   taxAmount: number;
+  platformFee?: number;
   totalAmount: number;
   cashReceived: number;
   changeAmount: number;
@@ -141,6 +146,8 @@ export interface PosCardInfo {
   receiptFooter: string;
   receiptPaperWidth: number;
   posPin?: string;
+  deliveryConfig?: DeliveryConfig;
+  deliveryWebhookSecret?: string;
 }
 
 export interface CreateOrderPayload {
@@ -151,6 +158,8 @@ export interface CreateOrderPayload {
   customerEmail?: string;
   tableNumber: string;
   orderType: "DINE_IN" | "TAKEAWAY";
+  channel?: OrderChannel;
+  externalOrderId?: string;
   notes: string;
   paymentMethod: PaymentMethod;
   discountType: DiscountType;
@@ -281,6 +290,8 @@ export function buildReceiptHtml(order: PosOrder, card: PosCardInfo): string {
     ${card.whatsappNumber ? `<div class="c muted">WA ${esc(card.whatsappNumber)}</div>` : ""}
     <div class="hr"></div>
     ${row("No. Pesanan", order.orderCode)}
+    ${order.channel && order.channel !== "DIRECT" ? row("Channel", order.channel) : ""}
+    ${order.externalOrderId ? row("No. Order Ojol", order.externalOrderId) : ""}
     ${row("Tanggal", when)}
     ${order.cashierName ? row("Kasir", order.cashierName) : ""}
     ${order.customerName ? row("Pelanggan", order.customerName) : ""}

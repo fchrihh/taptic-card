@@ -20,7 +20,17 @@ import {
   PackagePlus,
   Loader2,
   Receipt,
+  Bike,
 } from "lucide-react";
+import {
+  CHANNEL_META,
+  ONLINE_DELIVERY_CHANNELS,
+  calcDeliveryItemPrice,
+  calcPlatformFee,
+  isOnlineDeliveryChannel,
+  parseDeliveryConfig,
+  type OrderChannel,
+} from "@/lib/delivery";
 import {
   calcTotals,
   rp,
@@ -44,6 +54,8 @@ interface CustomLine {
 }
 
 interface CartMeta {
+  channel: OrderChannel;
+  externalOrderId: string;
   orderType: "DINE_IN" | "TAKEAWAY";
   tableNumber: string;
   customerName: string;
@@ -69,6 +81,8 @@ interface HeldCart {
 }
 
 const EMPTY_META: CartMeta = {
+  channel: "DIRECT",
+  externalOrderId: "",
   orderType: "DINE_IN",
   tableNumber: "",
   customerName: "",
@@ -151,6 +165,21 @@ export default function PosCashier({
 
   const productMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
+  const deliveryConfig = useMemo(
+    () => parseDeliveryConfig(card.deliveryConfig),
+    [card.deliveryConfig]
+  );
+
+  const enabledDeliveryChannels = useMemo(
+    () => ONLINE_DELIVERY_CHANNELS.filter((ch) => deliveryConfig[ch].enabled),
+    [deliveryConfig]
+  );
+
+  const activeChannelRule = isOnlineDeliveryChannel(meta.channel)
+    ? deliveryConfig[meta.channel]
+    : null;
+  const isDeliveryChannel = activeChannelRule !== null;
+
   const lines = useMemo(() => {
     const out: {
       key: string;
@@ -168,7 +197,10 @@ export default function PosCashier({
       const resolved = resolveSelectedVariants(product.variants || [], line.optionIds);
       const extra = resolved.ok ? resolved.extraPrice : 0;
       const suffix = resolved.ok ? resolved.suffix : "";
-      const unitPrice = product.price + extra;
+      const baseUnitPrice = product.price + extra;
+      const unitPrice = activeChannelRule
+        ? calcDeliveryItemPrice(baseUnitPrice, activeChannelRule.markupPct)
+        : baseUnitPrice;
       out.push({
         key,
         product,
@@ -180,7 +212,7 @@ export default function PosCashier({
       });
     }
     return out;
-  }, [cart, productMap]);
+  }, [cart, productMap, activeChannelRule]);
 
   const productQtyMap = useMemo(() => {
     const m: Record<string, number> = {};
@@ -208,6 +240,10 @@ export default function PosCashier({
       }),
     [subtotal, meta.discountType, discountNum, card.serviceChargePercent, card.taxPercent]
   );
+
+  const estimatedPlatformFee = activeChannelRule
+    ? calcPlatformFee(subtotal, activeChannelRule.commissionPct)
+    : 0;
 
   const itemCount =
     lines.reduce((s, l) => s + l.quantity, 0) + custom.reduce((s, c) => s + c.quantity, 0);
@@ -280,12 +316,18 @@ export default function PosCashier({
     }
     setCart(normalized);
     setCustom(h.custom);
-    setMeta(h.meta);
+    setMeta({
+      ...EMPTY_META,
+      ...h.meta,
+      channel: h.meta?.channel || "DIRECT",
+      externalOrderId: h.meta?.externalOrderId || "",
+    });
     persistHeld(held.filter((x) => x.id !== h.id));
     setShowHeld(false);
   }
 
   function buildPayload(payNow: boolean, method: PaymentMethod, cashReceived: number): CreateOrderPayload {
+    const isOjol = isOnlineDeliveryChannel(meta.channel);
     return {
       items: lines.map((l) => ({
         productId: l.product.id,
@@ -295,14 +337,16 @@ export default function PosCashier({
       customItems: custom.map((c) => ({ name: c.name, price: c.price, quantity: c.quantity })),
       customerName: meta.customerName,
       customerPhone: meta.customerPhone,
-      tableNumber: meta.tableNumber,
-      orderType: meta.orderType,
+      tableNumber: isOjol ? "" : meta.tableNumber,
+      orderType: isOjol ? "TAKEAWAY" : meta.orderType,
       notes: meta.notes,
-      paymentMethod: method,
+      paymentMethod: isOjol ? "OJOL" : method,
       discountType: meta.discountType,
       discountValue: discountNum,
-      payNow,
-      cashReceived,
+      payNow: isOjol ? true : payNow,
+      cashReceived: isOjol ? 0 : cashReceived,
+      channel: meta.channel,
+      externalOrderId: isOjol ? meta.externalOrderId.trim() : "",
     };
   }
 
@@ -311,6 +355,23 @@ export default function PosCashier({
     setShowPay(false);
     resetCart();
     setPaidOrder(order);
+  }
+
+  async function handleCreateDeliveryOrder() {
+    if (itemCount === 0 || !isDeliveryChannel) return;
+    setSaving(true);
+    try {
+      const order = await onCreateOrder(buildPayload(true, "OJOL", 0));
+      resetCart();
+      setPaidOrder(order);
+      onToast(
+        `Order ${CHANNEL_META[meta.channel].shortLabel} (${order.orderCode}) tercatat & masuk antrean dapur`
+      );
+    } catch (e) {
+      onToast(e instanceof Error ? e.message : "Gagal mencatat pesanan ojol");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function handleSaveBill() {
@@ -422,6 +483,9 @@ export default function PosCashier({
               {filtered.map((p) => {
                 const qty = productQtyMap[p.id] || 0;
                 const soldOut = !p.isAvailable || p.stock === 0;
+                const displayPrice = activeChannelRule
+                  ? calcDeliveryItemPrice(p.price, activeChannelRule.markupPct)
+                  : p.price;
                 return (
                   <div
                     key={p.id}
@@ -446,8 +510,15 @@ export default function PosCashier({
                         <div className="line-clamp-2 min-h-[2.2rem] text-xs font-bold leading-tight text-slate-900">
                           {p.name}
                         </div>
-                        <div className="mt-1 flex items-center gap-1.5">
-                          <span className="text-sm font-extrabold text-blue-700">{rp(p.price)}</span>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm font-extrabold tabular-nums text-blue-700">
+                            {rp(displayPrice)}
+                          </span>
+                          {activeChannelRule && displayPrice !== p.price && (
+                            <span className="rounded bg-amber-50 px-1 py-0.5 text-[9px] font-bold text-amber-800">
+                              +{activeChannelRule.markupPct}%
+                            </span>
+                          )}
                           {(p.variants?.length || 0) > 0 && (
                             <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-600">
                               Varian
@@ -539,65 +610,133 @@ export default function PosCashier({
 
         {/* Order meta */}
         <div className="space-y-2 border-b border-slate-100 px-4 py-3">
-          <div className="grid grid-cols-2 gap-1.5">
-            {(
-              [
-                { key: "DINE_IN", label: "Makan di Tempat", icon: <Utensils className="h-3.5 w-3.5" /> },
-                { key: "TAKEAWAY", label: "Bawa Pulang", icon: <ShoppingBag className="h-3.5 w-3.5" /> },
-              ] as const
-            ).map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                onClick={() => setMeta((m) => ({ ...m, orderType: t.key }))}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-xl border-2 px-2 py-2 text-[11px] font-bold ${
-                  meta.orderType === t.key
-                    ? "border-blue-600 bg-blue-50 text-blue-800"
-                    : "border-slate-200 text-slate-600"
-                }`}
-              >
-                {t.icon} {t.label}
-              </button>
-            ))}
-          </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            {card.enableTableNumber ? (
-              <select
-                value={meta.tableNumber}
-                onChange={(e) => setMeta((m) => ({ ...m, tableNumber: e.target.value }))}
-                className="rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-blue-500"
-              >
-                <option value="">No. Meja</option>
-                {tableOptions.map((n) => (
-                  <option key={n} value={String(n)}>
-                    Meja {n}
-                  </option>
+          {enabledDeliveryChannels.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {(["DIRECT", ...enabledDeliveryChannels] as OrderChannel[]).map((ch) => {
+                const active = meta.channel === ch;
+                const info = CHANNEL_META[ch];
+                return (
+                  <button
+                    key={ch}
+                    type="button"
+                    onClick={() =>
+                      setMeta((m) => ({
+                        ...m,
+                        channel: ch,
+                        orderType: ch === "DIRECT" ? m.orderType : "TAKEAWAY",
+                        externalOrderId: ch === "DIRECT" ? "" : m.externalOrderId,
+                      }))
+                    }
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
+                      active
+                        ? "border-slate-900 bg-slate-900 text-white"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    <span
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: active ? "#ffffff" : info.dotColor }}
+                    />
+                    {ch === "DIRECT" ? "Langsung" : info.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {isDeliveryChannel ? (
+            <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+              <div className="flex items-center justify-between text-[11px] font-bold text-slate-700">
+                <span className="inline-flex items-center gap-1">
+                  <Bike className="h-3.5 w-3.5" />
+                  Order {CHANNEL_META[meta.channel].label}
+                </span>
+                {activeChannelRule && activeChannelRule.markupPct > 0 && (
+                  <span className="text-[10px] font-semibold text-slate-500">
+                    Markup +{activeChannelRule.markupPct}% • Komisi {activeChannelRule.commissionPct}%
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <input
+                  type="text"
+                  value={meta.externalOrderId}
+                  onChange={(e) => setMeta((m) => ({ ...m, externalOrderId: e.target.value }))}
+                  placeholder="No. Order / PIN Driver"
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs outline-none focus:border-blue-500"
+                />
+                <input
+                  type="text"
+                  value={meta.customerName}
+                  onChange={(e) => setMeta((m) => ({ ...m, customerName: e.target.value }))}
+                  placeholder="Nama driver / pelanggan"
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500"
+                />
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(
+                  [
+                    { key: "DINE_IN", label: "Makan di Tempat", icon: <Utensils className="h-3.5 w-3.5" /> },
+                    { key: "TAKEAWAY", label: "Bawa Pulang", icon: <ShoppingBag className="h-3.5 w-3.5" /> },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => setMeta((m) => ({ ...m, orderType: t.key }))}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl border-2 px-2 py-2 text-[11px] font-bold ${
+                      meta.orderType === t.key
+                        ? "border-blue-600 bg-blue-50 text-blue-800"
+                        : "border-slate-200 text-slate-600"
+                    }`}
+                  >
+                    {t.icon} {t.label}
+                  </button>
                 ))}
-              </select>
-            ) : (
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {card.enableTableNumber ? (
+                  <select
+                    value={meta.tableNumber}
+                    onChange={(e) => setMeta((m) => ({ ...m, tableNumber: e.target.value }))}
+                    className="rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-blue-500"
+                  >
+                    <option value="">No. Meja</option>
+                    {tableOptions.map((n) => (
+                      <option key={n} value={String(n)}>
+                        Meja {n}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    value={meta.tableNumber}
+                    onChange={(e) => setMeta((m) => ({ ...m, tableNumber: e.target.value }))}
+                    placeholder="No. Meja (opsional)"
+                    className="rounded-xl border border-slate-300 px-2.5 py-2 text-xs outline-none focus:border-blue-500"
+                  />
+                )}
+                <input
+                  type="text"
+                  value={meta.customerName}
+                  onChange={(e) => setMeta((m) => ({ ...m, customerName: e.target.value }))}
+                  placeholder="Nama pelanggan"
+                  className="rounded-xl border border-slate-300 px-2.5 py-2 text-xs outline-none focus:border-blue-500"
+                />
+              </div>
               <input
-                type="text"
-                value={meta.tableNumber}
-                onChange={(e) => setMeta((m) => ({ ...m, tableNumber: e.target.value }))}
-                placeholder="No. Meja (opsional)"
-                className="rounded-xl border border-slate-300 px-2.5 py-2 text-xs outline-none focus:border-blue-500"
+                type="tel"
+                value={meta.customerPhone}
+                onChange={(e) => setMeta((m) => ({ ...m, customerPhone: e.target.value }))}
+                placeholder="No. WhatsApp (untuk kirim struk, opsional)"
+                className="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs outline-none focus:border-blue-500"
               />
-            )}
-            <input
-              type="text"
-              value={meta.customerName}
-              onChange={(e) => setMeta((m) => ({ ...m, customerName: e.target.value }))}
-              placeholder="Nama pelanggan"
-              className="rounded-xl border border-slate-300 px-2.5 py-2 text-xs outline-none focus:border-blue-500"
-            />
-          </div>
-          <input
-            type="tel"
-            value={meta.customerPhone}
-            onChange={(e) => setMeta((m) => ({ ...m, customerPhone: e.target.value }))}
-            placeholder="No. WhatsApp (untuk kirim struk, opsional)"
-            className="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs outline-none focus:border-blue-500"
-          />
+            </>
+          )}
         </div>
 
         {/* Lines */}
@@ -713,9 +852,17 @@ export default function PosCashier({
               <span className="font-semibold">{rp(totals.tax)}</span>
             </div>
           )}
+          {isDeliveryChannel && estimatedPlatformFee > 0 && activeChannelRule && (
+            <div className="flex justify-between text-amber-700">
+              <span>
+                Est. Komisi {CHANNEL_META[meta.channel].shortLabel} ({activeChannelRule.commissionPct}%)
+              </span>
+              <span className="font-semibold tabular-nums">-{rp(estimatedPlatformFee)}</span>
+            </div>
+          )}
           <div className="flex items-center justify-between border-t border-slate-200 pt-2 text-base font-extrabold text-slate-900">
             <span>TOTAL</span>
-            <span>{rp(totals.total)}</span>
+            <span className="tabular-nums">{rp(totals.total)}</span>
           </div>
 
           <div className="grid grid-cols-5 gap-1.5 pt-1">
@@ -728,24 +875,42 @@ export default function PosCashier({
             >
               <PauseCircle className="h-4 w-4" /> Tahan
             </button>
-            <button
-              type="button"
-              disabled={itemCount === 0 || saving}
-              onClick={handleSaveBill}
-              title="Simpan tagihan, bayar nanti"
-              className="col-span-1 flex flex-col items-center justify-center gap-0.5 rounded-xl border border-amber-300 bg-amber-50 py-2 text-[10px] font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-40"
-            >
-              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Receipt className="h-4 w-4" />}
-              Bayar Nanti
-            </button>
-            <button
-              type="button"
-              disabled={itemCount === 0}
-              onClick={() => setShowPay(true)}
-              className="col-span-3 flex items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-extrabold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-40"
-            >
-              <CheckCircle2 className="h-5 w-5" /> BAYAR {itemCount > 0 && rp(totals.total)}
-            </button>
+            {isDeliveryChannel ? (
+              <button
+                type="button"
+                disabled={itemCount === 0 || saving}
+                onClick={handleCreateDeliveryOrder}
+                className="col-span-4 flex items-center justify-center gap-2 rounded-xl bg-slate-900 py-3 text-xs font-extrabold text-white shadow-sm hover:bg-slate-800 disabled:opacity-40 sm:text-sm"
+              >
+                {saving ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Bike className="h-4 w-4" />
+                )}
+                Catat {CHANNEL_META[meta.channel].shortLabel} (Lunas Aplikasi)
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={itemCount === 0 || saving}
+                  onClick={handleSaveBill}
+                  title="Simpan tagihan, bayar nanti"
+                  className="col-span-1 flex flex-col items-center justify-center gap-0.5 rounded-xl border border-amber-300 bg-amber-50 py-2 text-[10px] font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-40"
+                >
+                  {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Receipt className="h-4 w-4" />}
+                  Bayar Nanti
+                </button>
+                <button
+                  type="button"
+                  disabled={itemCount === 0}
+                  onClick={() => setShowPay(true)}
+                  className="col-span-3 flex items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-extrabold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-40"
+                >
+                  <CheckCircle2 className="h-5 w-5" /> BAYAR {itemCount > 0 && rp(totals.total)}
+                </button>
+              </>
+            )}
           </div>
         </div>
       </aside>
